@@ -150,6 +150,9 @@ install commands and its caveats. The ones that bite from *this* side of the rep
   its data is a PVC, not `linkding/data/`. That directory is the pre-migration copy, and its compose
   file is a stopped rollback. Its logs are not in Loki: Promtail only tails Docker (fixed in the
   monitoring phase).
+- **spotify-archiver runs on Kubernetes** (apps repo, since 2026-12-04). Prometheus scrapes its
+  backend at pinned ClusterIP `10.96.100.11:8000`; the nightly sync is a CronJob, and a failure
+  fires `KubeJobFailed`.
 - **`homelab-ca` (cert-manager) holds the home CA's private key** as a Secret. It is created by hand
   and never committed.
 - Nothing in `k8s/` is a secret: kubeadm generates its tokens at runtime, and the one bootstrap

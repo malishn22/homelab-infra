@@ -35,10 +35,12 @@ scrape_configs:
         labels:
           app: "ghms_backend"
 
+  # The backend runs in Kubernetes since 2026-12-04: its `backend` Service has a pinned ClusterIP
+  # (apps/spotify-archiver/k8s/backend.yaml), reached the same way as kube-state-metrics below.
   - job_name: "spotify-archiver"
     metrics_path: /metrics
     static_configs:
-      - targets: ["backend:8000"]
+      - targets: ["10.96.100.11:8000"]
         labels:
           app: "spotify_archiver_backend"
 

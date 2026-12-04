@@ -77,6 +77,22 @@ groups:
             resources.limits.memory in the manifest, or find the leak:
             `kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}`.
 
+      # A Job that ran out of retries (backoffLimit) or hit activeDeadlineSeconds - in practice the
+      # nightly spotify-sync CronJob. Stays firing while the failed Job is kept (the CronJob keeps the
+      # last 3); repeats are off, so it notifies once and again on resolve.
+      - alert: KubeJobFailed
+        expr: kube_job_failed{condition="true"} == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Job {{ $labels.namespace }}/{{ $labels.job_name }} failed'
+          description: >-
+            Read why with `kubectl -n {{ $labels.namespace }} logs job/{{ $labels.job_name }}`.
+            Re-run a CronJob by hand with
+            `kubectl -n {{ $labels.namespace }} create job --from=cronjob/<name> <name>-manual`.
+            Delete the failed Job once handled to resolve this alert.
+
       - alert: KubePodEvicted
         expr: kube_pod_status_reason{reason="Evicted"} == 1
         for: 0m
