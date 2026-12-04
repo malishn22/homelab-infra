@@ -1,0 +1,32 @@
+# MetalLB address pool and how it is announced.
+# Apply after metallb-native.yaml is running (these kinds are defined by MetalLB's CRDs).
+#
+# The pool must sit outside the router's DHCP range (router hands out .20-.199), or the router may
+# one day give a phone the Gateway's address and both will answer for it.
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: lan
+  namespace: metallb-system
+spec:
+  addresses:
+    - 192.168.1.240-192.168.1.249
+---
+# Layer 2 mode: the speaker answers ARP ("who has 192.168.1.240?") with this node's MAC address,
+# so LAN traffic for a Service IP arrives at the node, where kube-proxy forwards it to the pods.
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: lan
+  namespace: metallb-system
+spec:
+  ipAddressPools:
+    - lan
+  # Only answer ARP on the LAN port, not on Docker's or Flannel's bridges.
+  interfaces:
+    - eno1
+#
+# Single-node trap: kubeadm labels control-plane nodes with
+# node.kubernetes.io/exclude-from-external-load-balancers, and MetalLB honours it - so with the label
+# present, IPs get *assigned* but never *announced*, and only the node itself can reach them.
+# Removed once with:  kubectl label node debian node.kubernetes.io/exclude-from-external-load-balancers-

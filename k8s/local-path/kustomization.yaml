@@ -1,0 +1,52 @@
+# local-path-provisioner: upstream v0.0.37 manifest, unmodified, plus three local patches.
+# Apply with:  kubectl apply -k infra/k8s/local-path/
+# To upgrade: replace local-path-storage.yaml with the new release's file; the patches stay.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - local-path-storage.yaml
+patches:
+  # 1. Volumes live on the dedicated 40 G LV, not upstream's /opt (which is on the root filesystem).
+  # 2. Pin the helper pod's busybox; upstream uses an unversioned image (= whatever "latest" is).
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: local-path-config
+        namespace: local-path-storage
+      data:
+        config.json: |-
+          {
+            "nodePathMap": [
+              {
+                "node": "DEFAULT_PATH_FOR_NON_LISTED_NODES",
+                "paths": ["/var/lib/k8s-data"]
+              }
+            ]
+          }
+        helperPod.yaml: |-
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: helper-pod
+          spec:
+            priorityClassName: system-node-critical
+            tolerations:
+              - key: node.kubernetes.io/disk-pressure
+                operator: Exists
+                effect: NoSchedule
+            containers:
+            - name: helper-pod
+              image: docker.io/library/busybox:1.37.0
+              imagePullPolicy: IfNotPresent
+  # 3. Default StorageClass, and Retain instead of upstream's Delete: deleting a PVC (by mistake,
+  #    or by deleting a namespace) leaves the data directory on disk instead of erasing it.
+  #    Cleanup of a released volume is then a deliberate manual step.
+  - patch: |-
+      apiVersion: storage.k8s.io/v1
+      kind: StorageClass
+      metadata:
+        name: local-path
+        annotations:
+          storageclass.kubernetes.io/is-default-class: "true"
+      reclaimPolicy: Retain

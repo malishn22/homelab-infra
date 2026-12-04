@@ -49,6 +49,16 @@ infra/
 │  ├─ docker-compose.yml       # Prometheus, Grafana, Node Exporter, cAdvisor, Loki, Promtail
 │  └─ README.md
 │
+├─ k8s/                        # Single-node kubeadm cluster: cluster-wide pieces
+│  ├─ kubeadm-config.yaml      # Cluster + kubelet settings (swap, memory budget)
+│  ├─ flannel/                 # Pod network (pinned upstream manifest)
+│  ├─ local-path/              # Default StorageClass: upstream + kustomize patches
+│  ├─ metallb/                 # LoadBalancer IPs on the LAN (pool + L2 config)
+│  ├─ gateway-api/             # Gateway API CRDs
+│  ├─ traefik/                 # Helm values: Gateway implementation, the front door
+│  ├─ kube-state-metrics/      # Helm values: cluster state → Prometheus
+│  └─ README.md
+│
 ├─ scripts/                    # Host maintenance scripts
 │  └─ docker-cleanup.sh        # Weekly prune (systemd timer) so /var doesn't fill from CI churn
 │

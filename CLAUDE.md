@@ -132,6 +132,23 @@ Every one of these was hit while building the infra dashboards. Full detail in
   one `=~".+"` matcher. An empty logs panel usually means the stack is simply quiet — the
   `Lines in last 7d` tile on the Containers dashboard exists to tell those two cases apart.
 
+## Kubernetes (since 2026-12-04)
+
+A single-node kubeadm cluster runs next to the Compose stacks; `k8s/README.md` has versions,
+install commands and its caveats. The ones that bite from *this* side of the repo:
+
+- **The Docker Prometheus scrapes kube-state-metrics at ClusterIP `10.96.100.10:8080`** (pinned in
+  `k8s/kube-state-metrics/values.yaml`). A Docker container reaches a ClusterIP because kube-proxy's
+  rules sit in the host's nat PREROUTING chain. If the cluster is down, that target shows `TargetDown`.
+- **Pods have an explicit memory budget** (~5.7 GiB allocatable, enforced by the kernel).
+  `KubePodOOMKilled` names the right culprit, unlike `ContainerOOMKilled` on the Docker side, where
+  nothing sets a limit. Prove the k8s alert path with a pod that has a 32 Mi limit and allocates
+  200 MB. Done on 2026-12-04: firing + resolved both reached Discord.
+- **CRI-O containers don't show up in `name!=""` cAdvisor queries**; they have no Docker name.
+  Pod metrics come from kube-state-metrics, not cAdvisor's container panels.
+- Nothing in `k8s/` is a secret: kubeadm generates its tokens at runtime, and the one bootstrap
+  token from `init` was deleted (`kubeadm token list` is empty).
+
 ## Retention — read before touching
 
 The Prometheus TSDB retention flags are enforced against data that **already exists**, not just

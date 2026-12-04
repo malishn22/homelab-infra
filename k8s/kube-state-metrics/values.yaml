@@ -1,0 +1,21 @@
+# kube-state-metrics: turns the state of Kubernetes objects (pods, nodes, deployments...) into
+# Prometheus metrics - e.g. "this pod was OOMKilled", "this pod was evicted".
+# Install / upgrade:
+#   helm upgrade --install kube-state-metrics prometheus-community/kube-state-metrics \
+#     --version 9.0.1 --namespace monitoring --create-namespace -f infra/k8s/kube-state-metrics/values.yaml
+#
+# Until monitoring itself moves into the cluster (Phase 6), the *Docker* Prometheus scrapes this.
+# A container on the Docker `homelab` bridge can reach a ClusterIP: its packets pass through the
+# host's nat PREROUTING chain, where kube-proxy's KUBE-SERVICES rules rewrite the Service IP to the
+# pod. So the metrics stay off the LAN (no LoadBalancer, no NodePort) and Prometheus still sees them.
+
+service:
+  # Fixed, so prometheus.yml can name it. Must be inside serviceSubnet (10.96.0.0/12) and unused.
+  clusterIP: 10.96.100.10
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi

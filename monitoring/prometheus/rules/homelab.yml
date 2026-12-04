@@ -52,6 +52,55 @@ groups:
             and would not trigger this, so it is a genuine crashloop rather than a deploy.
             Start with `docker logs --tail 100 {{ $labels.name }}`.
 
+  # Kubernetes, from kube-state-metrics (k8s/kube-state-metrics, scraped as job kube-state-metrics).
+  # Pods share a fixed budget (~5.7 GiB allocatable, see k8s/kubeadm-config.yaml) and are evicted
+  # first when the host runs low, so a game server keeps its memory. These rules make that visible.
+  - name: kubernetes
+    rules:
+      # Two shapes of the same event: a container that restarted after an OOM kill (restart count
+      # rose and the last termination was OOMKilled), or one that stayed down (restartPolicy Never).
+      - alert: KubePodOOMKilled
+        expr: >-
+          (kube_pod_container_status_terminated_reason{reason="OOMKilled"} == 1)
+          or
+          (increase(kube_pod_container_status_restarts_total[10m]) > 0
+           and on (namespace, pod, container)
+           kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1)
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Pod {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) was OOM-killed'
+          description: >-
+            The container hit its own memory limit. Unlike a Docker OOM on this box, the limit is
+            explicit, so the victim is the container that actually grew. Raise its
+            resources.limits.memory in the manifest, or find the leak:
+            `kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}`.
+
+      - alert: KubePodEvicted
+        expr: kube_pod_status_reason{reason="Evicted"} == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Pod {{ $labels.namespace }}/{{ $labels.pod }} was evicted'
+          description: >-
+            kubelet removed this pod to protect the node, usually because host memory dropped
+            below evictionHard (1 GiB available), most likely a Docker game server growing. The
+            controller recreates it if there is room. The evicted pod object stays until deleted:
+            `kubectl -n {{ $labels.namespace }} get pods --field-selector=status.phase=Failed`.
+
+      - alert: KubeNodeMemoryPressure
+        expr: kube_node_status_condition{condition="MemoryPressure", status="true"} == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Node {{ $labels.node }} reports MemoryPressure'
+          description: >-
+            kubelet sees less than 1 GiB available on the whole host and is evicting pods. Check
+            the Host Machine dashboard and which game servers are running in GHMS.
+
   - name: capacity
     rules:
       - alert: VarFillingUp

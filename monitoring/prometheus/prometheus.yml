@@ -48,6 +48,15 @@ scrape_configs:
         labels:
           app: "cadvisor"
 
+  # kube-state-metrics runs in the Kubernetes cluster. A container on the Docker bridge can reach a
+  # ClusterIP because kube-proxy's nat rules on the host rewrite it, so this stays off the LAN.
+  # The IP is pinned in infra/k8s/kube-state-metrics/values.yaml.
+  - job_name: "kube-state-metrics"
+    static_configs:
+      - targets: ["10.96.100.10:8080"]
+        labels:
+          app: "kube_state_metrics"
+
   # Scraping Alertmanager means the TargetDown rule covers the alerting path itself.
   # It cannot notify about its own death — nothing can, on a single host — but the
   # Grafana UI and the Alertmanager datasource will show it.
