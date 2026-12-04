@@ -238,7 +238,7 @@
         "type": "prometheus",
         "uid": "prometheus-homelab"
       },
-      "description": "Combined CPU share of all four runners, as a percentage of the host's 16 cores.",
+      "description": "Combined CPU share of all three runners, as a percentage of the host's 16 cores.",
       "fieldConfig": {
         "defaults": {
           "color": {

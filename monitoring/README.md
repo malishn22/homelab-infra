@@ -58,7 +58,7 @@ on the host, so container-level usage can be separated from host-level usage. Sc
 
 Dashboards: `grafana/dashboards/containers.json` (per-container, filtered by stack) and
 `grafana/dashboards/system-ci.json` (the root cgroup and the systemd slices — the load that is
-*not* in a container, chiefly the four CI runners and the Docker daemons).
+*not* in a container, chiefly the three CI runners and the Docker daemons).
 
 cAdvisor does not know about "containers" at the kernel level — it walks the **cgroup v2** tree
 and emits one series per node, where the `id` label *is* the cgroup path. It sets a `name` label

@@ -1,6 +1,6 @@
 # CI — self-hosted GitHub Actions runners
 
-Four GitHub Actions self-hosted runners run on this host, one per repository. They build and push
+Three GitHub Actions self-hosted runners run on this host, one per repository. They build and push
 the `ghcr.io/malishn22/*` images that the `homelab-apps` stacks then pull.
 
 This directory documents them. The runner installations themselves live outside the repo (they
@@ -10,12 +10,11 @@ contain credentials and a few hundred MB of vendored binaries each) and are not 
 
 | Directory | Repository | systemd unit |
 |---|---|---|
-| `~/runners/calimali-backend` | `malishn22/calimali-backend` | `actions.runner.malishn22-calimali-backend.mali-debian.service` |
 | `~/runners/ghms-dev` | `malishn22/ghms-dev` | `actions.runner.malishn22-ghms-dev.mali-debian.service` |
 | `~/runners/spotify-archiver` | `malishn22/spotify-archiver` | `actions.runner.malishn22-spotify-archiver.mali-debian.service` |
 | `~/runners/spotify-archiver-web` | `malishn22/spotify-archiver-web` | `actions.runner.malishn22-spotify-archiver-web.mali-debian.service` |
 
-All four are **repository-level** runners (not organisation-level), all registered under the
+All three are **repository-level** runners (not organisation-level), all registered under the
 `malishn22` account, and all share the runner name `mali-debian` — the name is only unique within
 a repository, so the collision is harmless.
 
@@ -29,7 +28,8 @@ and the local `.runner` file has no `labels` key. Workflows target them with the
 
 ### (Re)installing a runner
 
-All four were re-created on 2026-12-04 after the bare-metal reinstall, one directory per repo
+They were re-created on 2026-12-04 after the bare-metal reinstall, one directory per repo (a
+fourth, for `calimali-backend`, was deregistered the same day when calimali was retired)
 under `~/runners/`. The unit name derives from repo + runner name, not the directory, so it is
 stable across layouts. To add or rebuild one:
 
@@ -50,8 +50,8 @@ registration — the service then logs `registration has been deleted from the s
 ## Operating
 
 ```bash
-# State of all four
-for u in calimali-backend ghms-dev spotify-archiver spotify-archiver-web; do
+# State of all three
+for u in ghms-dev spotify-archiver spotify-archiver-web; do
   printf '%-22s %s\n' "$u" "$(systemctl is-active actions.runner.malishn22-$u.mali-debian.service)"
 done
 
@@ -75,7 +75,7 @@ when it bothers you; no service depends on them.
 ## Resource cost
 
 Each runner directory starts at ~680 MB and grows to ~2.3 GB as self-updates pile up; each idle
-listener holds ~800–950 MB resident — roughly 3.5 GB of RAM for four runners doing nothing. The
+listener holds ~800–950 MB resident — roughly 2.6 GB of RAM for three runners doing nothing. The
 disk is on `/home` (112 G LV), so growth is untidy rather than urgent.
 
 The pressure that matters more is `/var` (46.6 G LV holding `/var/lib/docker`). CI is a
@@ -96,7 +96,7 @@ rm -rf _work/_update               # self-update staging, ~673 MB
 ```
 
 That takes a grown directory from ~2.3 GB back to roughly 700 MB. `_work/<repo>/` is the actual job
-checkout and must stay — though for three of the four it is empty, since those repos check out
+checkout and must stay — though for most of them it is empty, since those repos check out
 fresh per run.
 
 ### Removing a runner
@@ -109,7 +109,7 @@ sudo ./svc.sh uninstall     # remove the systemd unit
 ./config.sh remove          # deregister from GitHub (needs a repo-scoped token)
 ```
 
-All four repositories are active. A runner whose `_work` checkout looks stale means "no recent
+All three repositories are active. A runner whose `_work` checkout looks stale means "no recent
 push to that repo", not "abandoned" — do not treat quiet as dead.
 
 ## The weekly prune
@@ -148,7 +148,7 @@ does **not** expand `~`):
 
 - `.credentials` and `.credentials_rsaparams` in each runner directory hold the registration
   keypair. Never read, copy, or commit them.
-- Each `.path` file bakes in the `PATH` captured at `config.sh` time. All four were registered from
+- Each `.path` file bakes in the `PATH` captured at `config.sh` time. All three were registered from
   a VS Code remote terminal, so they include versioned `~/.vscode-server/cli/servers/Stable-<hash>/…`
   directories that go stale on the next VS Code update. Harmless, but the runner's `PATH` is not
   the login shell's; a workflow that depends on a tool installed later may not find it. Fix by
