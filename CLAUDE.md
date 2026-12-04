@@ -70,6 +70,19 @@ reached on their own ports; a proxy in front of everything returns with the Kube
   `repeat_interval` (12h for warning). And it logs nothing on success — only failures — so an
   empty log plus no Discord message looks identical to a broken pipeline. Read
   `alertmanager_notifications_total` / `_failed_total` instead of the log.
+- **Two more files must exist *and be readable*, and neither is checked at startup.** Both were
+  wrong after the 2026-12-04 reinstall, so every alert failed silently until a test caught it:
+  `alertmanager/templates/discord.tmpl` (gitignored, copied from `.example` by the user; without it
+  every send fails with `template "discord.name" not defined`), and `alertmanager/discord_url`
+  must be readable by the container's user, **UID 65534 (`nobody`)**. Keep it owner 1000, group
+  65534, mode `640`. A `600` file gives `permission denied` on every send. Both live in the
+  bind-mounted directory, so fixing them needs only `docker kill -s HUP alertmanager`, no restart.
+- **`prometheus.yml` is a single-file bind mount, so a reload is not enough after editing it.**
+  Editors save by writing a new file and renaming it over the old one, which changes the inode; the
+  container stays pinned to the old inode and keeps reading the stale copy. `docker restart
+  prometheus` re-creates the mount. Validate first with a throwaway
+  `docker run --entrypoint promtool … check config`, since a bad config stops Prometheus starting.
+  (The `rules/` *directory* mount doesn't have this problem.)
 - **A Discord mention is `<@` + numeric id + `>`.** A username does not work; Discord resolves
   mentions by id only and renders anything else as plain text, pinging nobody. The brackets are
   applied in `alertmanager.yml`, so `templates/discord.tmpl` holds only the bare digits.
