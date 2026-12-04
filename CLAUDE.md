@@ -1,6 +1,6 @@
 # homelab-infra — working notes
 
-Infrastructure for a single Debian host: reverse proxy, monitoring, media, bookmarks. `README.md`
+Infrastructure for a single Debian host: monitoring, alerting, bookmarks, CI runners. `README.md`
 is the public-facing overview; this file is the set of conventions and traps that aren't obvious
 from reading the tree.
 
@@ -19,23 +19,21 @@ structure tree in `README.md` in sync when directories change.
 - Every stack joins the **external** bridge network `homelab` (`external: true`). Compose must not
   create its own, or containers stop resolving each other by name.
 
-## nginx — the CI coupling
+## No reverse proxy (since 2026-12-04)
 
-nginx resolves literal `proxy_pass` hostnames **at config-load time**, not per request. So
-`nginx -t` fails if the upstream name doesn't resolve, even though the config is syntactically
-fine.
+The nginx stack, its exporter, the Edge dashboard, its alerts and `nginx-ci.yml` were removed:
+none of its vhosts (`bookmark.home`, `minecraft.home`, the calimali API) were in use. Services are
+reached on their own ports; a proxy in front of everything returns with the Kubernetes migration
+(an Ingress). Lessons worth keeping for that, learned on the old nginx:
 
-**Adding or editing a vhost in `nginx/conf.d/` therefore requires adding a matching `--add-host`
-stub to `.github/workflows/nginx-ci.yml`**, or the build goes red. That is why `linkding` and
-`calimali-api` are listed there. `minecraft.conf` is the exception that proves it:
-it uses a `resolver` with a variable `proxy_pass`, which defers resolution to request time and so
-needs no stub.
-
-Same mechanism at runtime: a vhost pointing at a container that was down when nginx started keeps
-failing until nginx is reloaded.
-
-CI runs on `ubuntu-latest`, not on the self-hosted runners — it only needs `docker compose config`
-and a containerised `nginx -t`.
+- nginx resolves a literal `proxy_pass` hostname **once, at config load**. An upstream that is down
+  when nginx starts breaks that vhost until reload — and makes `nginx -t` fail in CI unless the name
+  is stubbed (`--add-host`). A `resolver` directive plus a variable in `proxy_pass` defers lookup
+  to request time and avoids both.
+- A vhost that names a container directly makes nginx refuse to **start** once that container is
+  gone — remove the vhost before retiring the service, never after.
+- Public hostnames stay out of this public repo: render them from `templates/*.template` with the
+  nginx image's envsubst, value in `.env`, rendered file gitignored.
 
 ## Monitoring
 
@@ -46,12 +44,10 @@ and a containerised `nginx -t`.
 - The datasource uids are `prometheus-homelab` and `loki-homelab`, hardcoded in every panel. A
   dashboard exported from the UI may carry a different uid and will render empty — check before
   committing.
-- **Six dashboards**, split application vs infrastructure:
+- **Five dashboards**, split application vs infrastructure:
   `ghms.json`, `spotify-archiver.json` — the two applications.
-  `nginx.json` (Edge) — the reverse proxy; status codes and top paths come from Loki, because
-  stub_status exposes none.
   `host.json` (Host Machine), `containers.json` (Containers), `system-ci.json` (System Services &
-  CI) — the same machine at three layers: the hardware, the 20 containers, and the non-container
+  CI) — the same machine at three layers: the hardware, the ~18 containers, and the non-container
   load (systemd slices and the four CI runners, which are *not* containers and so are invisible to
   any cAdvisor query filtered to real containers).
 
@@ -114,10 +110,6 @@ Every one of these was hit while building the infra dashboards. Full detail in
   *running* GHMS game server. Usage is expressed as a percentage of the host (16 cores / 29.2 GB).
 - `node_filesystem_*` reports three phantom `/etc/*` mounts (Docker's own bind mounts inside the
   exporter); `nvme0n1` and `dm-*` double-count the same I/O and must never be summed together.
-- **`nginx_http_requests_total` counts the exporter's own polls** — roughly 4/min on a completely
-  idle proxy. `stub_status` sets `access_log off`, so those polls never reach the access log;
-  the Edge dashboard derives request rate and status codes from Loki instead. stub_status has no
-  status codes or latency at all, so anything RED-shaped has to come from the log.
 - **`count(up == 0)` returns no series when everything is healthy**, which a stat panel renders as
   "No data" — precisely the ambiguity a scrape-health tile exists to remove. Use
   `min(up{job=~"..."})`, which always returns a value, or append `or vector(0)`. Every dashboard
@@ -154,15 +146,11 @@ on 2026-12-04.)
 
 ## Never commit
 
-Any `.env`, `nginx/certs/`, the env-rendered `nginx/conf.d/calimali-api.conf` (it carries the
-real public hostname), `linkding/data/`, and `scripts/docker-cleanup.log`.
+Any `.env`, TLS keys/certs, `monitoring/alertmanager/discord_url`, `linkding/data/`, and
+`scripts/docker-cleanup.log`. This repo is **public** — no hostnames, Discord IDs or anything
+identifying, not just credentials.
 
 ## Known rough edges
 
-- The `calimali-api` vhost is an env-rendered template: `templates/*.template` →
-  `conf.d/` at container start via envsubst, with `server_name` from `.env`. The rendered
-  `conf.d/calimali-api.conf` is gitignored so the real hostname isn't committed.
-  It is intentionally HTTP-only (TLS terminated upstream; JWT-gated) — not a bug,
-  don't "fix" it to 443.
 - `infra/.env` exists at the repo root, referenced by no README.
 - Nothing rotates the runner `_diag` logs — see `ci/README.md`.

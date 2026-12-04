@@ -51,19 +51,8 @@ services:
       - './grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro'
       - './grafana/dashboards:/etc/grafana/dashboards:ro'
    
-  nginx-exporter:
-    image: nginx/nginx-prometheus-exporter@sha256:bf76e58df548a13e52bd543ac70f6d3d667e14884e8b51c149bd81994ca75ccd  # was nginx/nginx-prometheus-exporter:latest, pinned 2026-09-10
-    container_name: nginx-exporter
-    command:
-      - -nginx.scrape-uri=http://nginx:8080/stub_status
-    ports:
-      - "9113:9113"
-    networks:
-      - homelab
-    restart: unless-stopped
-
   # Per-container CPU/mem/liveness metrics. Scraped over the homelab network as
-  # cadvisor:8080 (host 8080 is taken by calimali, so no port is published).
+  # cadvisor:8080 (internal only; no host port is published).
   cadvisor:
     image: gcr.io/cadvisor/cadvisor@sha256:3de2bd5203120b866d74a9b283b2ffb8ec382fbf9dc321814700c6ea6f44ec57  # was gcr.io/cadvisor/cadvisor:latest, pinned 2026-09-10
     container_name: cadvisor

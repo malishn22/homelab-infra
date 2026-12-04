@@ -47,9 +47,9 @@ query_range:
         enabled: true
         max_size_mb: 100
 
-# Log-based alerting. nginx exposes no status codes through stub_status — they exist
-# only in the access log — so any alert on HTTP errors has to be evaluated here rather
-# than in Prometheus. Firing alerts go to the same Alertmanager as the metric rules.
+# Log-based alerting: for conditions that only exist in log lines (no metric carries them),
+# evaluated here rather than in Prometheus. Firing alerts go to the same Alertmanager as the
+# metric rules. (Currently no rule files — the only ones watched nginx, removed 2026-12-04.)
 #
 # TRAP: rules must live in a PER-TENANT subdirectory. With auth_enabled: false the
 # tenant id is the literal string "fake", so the files belong at

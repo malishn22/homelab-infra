@@ -1,6 +1,6 @@
 # 📡 Monitoring Stack
 
-This folder contains the full monitoring setup for the homelab, including **Prometheus**, **Grafana**, **Node Exporter**, and **Nginx Exporter for Prometheus**.  
+This folder contains the full monitoring setup for the homelab, including **Prometheus**, **Grafana**, **Node Exporter**, **cAdvisor**, **Loki/Promtail** and **Alertmanager**.  
 All components run inside Docker and share the `homelab` Docker network so Prometheus can scrape them.
 
 ---
@@ -43,13 +43,6 @@ Three traps are baked into the dashboard queries — worth knowing before writin
 
 ---
 
-### **Nginx Prometheus Exporter**
-Scrapes metrics from the main Nginx reverse proxy (For test purposes).
-
-- Requires `stub_status.conf` enabled inside the nginx container.
-
----
-
 ### **GHMS Backend**
 The GHMS (Minecraft manager) backend exposes app-level metrics at `/metrics`
 (fleet size, lifecycle events, backups, modpack cache, HTTP stats).
@@ -61,7 +54,7 @@ The GHMS (Minecraft manager) backend exposes app-level metrics at `/metrics`
 ### **cAdvisor**
 Exposes per-container resource metrics (CPU, memory, filesystem, network) for everything running
 on the host, so container-level usage can be separated from host-level usage. Scraped as job
-`cadvisor` at `cadvisor:8080` (no host port — 8080 is taken by calimali).
+`cadvisor` at `cadvisor:8080` (internal only — no host port published).
 
 Dashboards: `grafana/dashboards/containers.json` (per-container, filtered by stack) and
 `grafana/dashboards/system-ci.json` (the root cgroup and the systemd slices — the load that is
@@ -117,27 +110,6 @@ The archiver's web backend exposes app-level metrics (sync runs, run status, dur
 
 ---
 
-### **Nginx Prometheus Exporter**
-Scrapes nginx's `stub_status` endpoint (exposed on an internal-only server block) as job `nginx`.
-
-Dashboard: `grafana/dashboards/nginx.json` — **Edge (nginx)**.
-
-Two things shape that dashboard:
-
-- **stub_status is thin.** It is nginx's free status module and exposes nine numbers: `nginx_up`,
-  a request counter, and six connection gauges. No status codes, no latency, no per-vhost
-  breakdown. Everything richer on the Edge dashboard is parsed out of the access log through
-  Loki with a `pattern` parser, because nginx logs to `/dev/stdout` and Promtail already
-  collects it.
-- **`nginx_http_requests_total` is not real traffic.** The exporter polls `stub_status` on every
-  Prometheus scrape, and each poll is itself a request — about 4/min forever, so an idle proxy
-  still reports ~0.07 req/s. The `stub_status` location sets `access_log off`, so those polls
-  never reach the log; the log is therefore the honest source for request rate and the dashboard
-  uses it. The counter is left alone.
-
-The Edge dashboard defaults to a **7-day** range rather than the usual 6 hours, because this
-proxy serves bursts and is idle in between — a 6h window shows an empty dashboard on most days.
-
 ### **Alertmanager**
 Routes firing alerts to Discord. Scraped as job `alertmanager`; reachable in-network as
 `alertmanager:9093` with **no host port published**, following the cAdvisor/Loki precedent.
@@ -179,8 +151,8 @@ so the secret is supplied with `webhook_url_file` rather than being written into
 > ```
 >
 > The block is DNS-only — resolved through Google DNS the real Cloudflare addresses come back
-> with a valid `CN=discord.com` certificate. The override is scoped to that one container:
-> nothing else here talks to Discord, and the host keeps using Tailscale MagicDNS. Container
+> with a valid `CN=discord.com` certificate. The override is scoped per container (Alertmanager
+> and the two Discord bots carry the same `dns:`); the host keeps its own resolver. Container
 > name resolution is unaffected, because Docker keeps its embedded resolver at `127.0.0.11` on
 > user-defined networks and treats these only as upstream forwarders.
 
@@ -231,16 +203,13 @@ truth.
 | Rule | Source | Fires when |
 |---|---|---|
 | `TargetDown` | Prometheus | any scrape target down 5m — you have gone blind |
-| `NginxDown` | Prometheus | `nginx_up == 0` for 5m — every hosted service is behind it |
 | `ContainerOOMKilled` | Prometheus | any OOM kill in 10m (`for: 0m`, it is a past event) |
 | `ContainerCrashLooping` | Prometheus | >2 restarts of the same container in 15m |
 | `VarFillingUp` | Prometheus | `/var` above 85% for 15m — the incident that already happened |
 | `HostMemoryPressure` | Prometheus | MemAvailable-based usage above 90% for 10m |
-| `NginxServerErrors` | **Loki** | >5 5xx in 5m — stub_status has no status codes, so this must come from logs |
-| `NginxErrorLogActivity` | **Loki** | >5 error-log lines in 10m |
 
-Thresholds were set against measured behaviour, not guessed: over 7 days nginx served 46,168
-requests with **zero** 5xx, and the error log produced 4 lines total.
+The Loki ruler is wired up (`loki/rules/fake/`) but currently holds no rules: its only ones
+watched the nginx access/error logs, removed with nginx on 2026-12-04. Log-based alerts go there.
 
 Validate before restarting — a malformed rule file makes Prometheus refuse to start:
 
@@ -257,7 +226,7 @@ Validate before restarting — a malformed rule file makes Prometheus refuse to 
 Three signals exist on every relevant dashboard specifically because their absence is
 indistinguishable from good news:
 
-- **`Scrape health`** (all six dashboards) — `min(up{job=~"..."})`, scoped to the jobs that
+- **`Scrape health`** (all five dashboards) — `min(up{job=~"..."})`, scoped to the jobs that
   dashboard actually queries. If an exporter dies, every panel below goes flat and empty, which
   reads as "nothing is happening" rather than "I have stopped being able to see". `NO DATA` on
   this tile means Grafana cannot reach Prometheus at all.
@@ -271,7 +240,7 @@ indistinguishable from good news:
 
 ### **Grafana**
 Visualizes data coming from Prometheus and Loki. Datasources and dashboards are both provisioned
-from files — see the folder tree below for the six dashboards and `Updating a Dashboard` for how
+from files — see the folder tree below for the five dashboards and `Updating a Dashboard` for how
 to change one.
 
 - Accessible in browser on port `3000` by default.
@@ -309,8 +278,8 @@ monitoring/
 │     ├─ spotify-archiver.json # Spotify Archiver sync-health dashboard
 │     └─ system-ci.json        # Non-container load: systemd slices, CI runners, bridges
 ├─ .env.example                # Grafana admin vars (copy to .env)
-└─ docker-compose.yml          # Prometheus, Grafana, Node Exporter, Nginx Exporter,
-                               # cAdvisor, Loki, Promtail, Alertmanager
+└─ docker-compose.yml          # Prometheus, Grafana, Node Exporter, cAdvisor, Loki,
+                               # Promtail, Alertmanager
 ```
 
 ---
@@ -328,10 +297,10 @@ This will start:
 - Prometheus  
 - Grafana  
 - Node Exporter  
-- Nginx Prometheus Exporter  
 - cAdvisor  
 - Loki  
 - Promtail  
+- Alertmanager  
 
 They all join the `homelab` Docker network automatically.
 
@@ -344,7 +313,6 @@ They all join the `homelab` Docker network automatically.
 | Prometheus        | `http://<TARGET_IP>:9091`           |
 | Grafana           | `http://<TARGET_IP>:3000`           |
 | Node Exporter     | Scraped internally only             |
-| Nginx Exporter    | Scraped internally only             |
 | cAdvisor          | Scraped internally only             |
 | Loki              | Queried by Grafana only             |
 | Promtail          | No UI — ships logs to Loki          |
@@ -392,4 +360,4 @@ stick:
   either below current usage deletes the oldest blocks on the next start. Doing this once cost
   ~15 days of metrics. Snapshot `monitoring_prometheus-data` before changing them.
 - `prometheus-data`, `grafana_storage`, and `loki-data` are **named** volumes, so they live under
-  `/var/lib/docker` on a 27 G LVM volume (12 G until 2026-07-22). This stack is the usual reason `/var` fills.
+  `/var/lib/docker` on the 46.6 G `vg0-var` LVM volume (12 G until mid-2026). This stack is the usual reason `/var` fills.

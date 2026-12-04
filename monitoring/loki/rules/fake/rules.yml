@@ -1,0 +1,4 @@
+# Loki log-alert rules (tenant "fake" - see monitoring/README.md). Loki parses every file in
+# this directory, so this one must be valid: an empty rule set that keeps the directory in git.
+# Add real groups here or in sibling *.yml files.
+groups: []

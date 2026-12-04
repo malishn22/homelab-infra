@@ -23,20 +23,6 @@ groups:
             and `docker logs {{ $labels.instance }}`. If the job is cadvisor, the Containers
             and System Services dashboards are both affected; if node, Host Machine is.
 
-      - alert: NginxDown
-        expr: nginx_up == 0
-        for: 5m
-        labels:
-          severity: critical
-        annotations:
-          summary: 'nginx is not answering stub_status'
-          description: >-
-            nginx-exporter is running and being scraped, but nginx itself is not responding.
-            Every hosted service is behind this proxy, so the .home vhosts are down.
-            Check `docker logs nginx-container` — nginx resolves proxy_pass hostnames at
-            config-load time, so an upstream that was down at start keeps it failing until
-            reloaded.
-
   - name: containers
     rules:
       # for: 0m is deliberate. An OOM kill is a discrete past event, not a condition that
