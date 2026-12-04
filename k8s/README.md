@@ -2,8 +2,8 @@
 
 A kubeadm cluster on the same host as the Docker Compose stacks, which keep running alongside it.
 Stacks move over one at a time (order and reasoning: the migration plan kept outside this repo).
-This directory holds the **cluster-wide** pieces; each app's own manifests live next to its compose
-file in the apps repo (`apps/<app>/k8s/`).
+This directory holds the **cluster-wide** pieces; each app's own manifests live in a `k8s/` directory
+next to its stack (`linkding/k8s/` here, `apps/<app>/k8s/` in the apps repo).
 
 | Piece | Version | Installed with |
 |---|---|---|
@@ -13,6 +13,7 @@ file in the apps repo (`apps/<app>/k8s/`).
 | Storage | local-path-provisioner v0.0.37 (default StorageClass) | `kubectl apply -k local-path/` |
 | LoadBalancer | MetalLB v0.16.2, L2 mode, pool `.240–.249` | `kubectl apply -f metallb/metallb-native.yaml`, then `metallb/pool.yaml` |
 | Gateway | Gateway API v1.6.3 CRDs + Traefik (chart 42.4.3) at `.240` | `kubectl apply --server-side -f gateway-api/standard-install.yaml`, then Helm (see `traefik/values.yaml`) |
+| Certificates | cert-manager v1.21.3 + ClusterIssuer `homelab-ca` (the home CA) | Helm (see `cert-manager/values.yaml`), then `cert-manager/cluster-issuer.yaml` |
 | Cluster metrics | kube-state-metrics (chart 9.0.1), ClusterIP `10.96.100.10` | Helm (see `kube-state-metrics/values.yaml`) |
 
 Every manifest is a pinned upstream release saved here unmodified; local changes are patches
@@ -39,7 +40,10 @@ kubelet evicts pods. `KubePodEvicted`, `KubePodOOMKilled` and `KubeNodeMemoryPre
 - **kubeadm labels control-plane nodes `node.kubernetes.io/exclude-from-external-load-balancers`,
   and MetalLB honours it.** With the label present, a Service gets an IP *assigned* but never
   *announced*: it works from the node itself (kube-proxy catches it locally) and from nowhere else.
-  The tell is a missing `nodeAssigned` event on the Service. Removed with
+  The tell is a missing `nodeAssigned` event on the Service. With `externalTrafficPolicy: Local`
+  that event, and the announcement, also wait until the Service has a **ready** pod, so a new
+  Service is unreachable from the LAN for its first minute. Ping never works against a MetalLB IP:
+  kube-proxy only forwards the Service's TCP/UDP ports, and nothing answers ICMP. Removed with
   `kubectl label node debian node.kubernetes.io/exclude-from-external-load-balancers-`.
   A `kubeadm upgrade` may put it back, so check after every upgrade.
 - **The MetalLB pool must sit outside the router's DHCP range** (router: `.20–.199`).
@@ -54,5 +58,15 @@ kubelet evicts pods. `KubePodEvicted`, `KubePodOOMKilled` and `KubeNodeMemoryPre
   without exposing it on the LAN. It only works on this host.
 - **The LAN IP is deliberately not in `kubeadm-config.yaml`.** kubeadm derives it from the
   default-route interface. The MetalLB pool and Traefik's pinned IP are private RFC 1918 addresses.
+- **cert-manager v1.21 is tested on Kubernetes 1.33–1.36, and this cluster is 1.37.** It uses only
+  long-stable APIs and issued its test certificate fine. Move to 1.22 once it is GA.
+- **The CA's private key is a Secret, not a file in this repo.** `homelab-ca` in the `cert-manager`
+  namespace is created by hand from the off-repo backup (command in `cert-manager/cluster-issuer.yaml`).
+  Anyone who can read Secrets there can sign certificates the home devices trust: treat it like the
+  key file itself.
+- **Browsers upgrade typed `http://` to `https://`** for addresses they haven't seen, which looks
+  exactly like a dead service. linkding at `.241:9090` hung in a browser while `curl` got 200, and its
+  access log showed no browser request at all. Type `http://` explicitly until the service has a
+  name and HTTPS behind the Gateway.
 - **ingress-nginx was retired in March 2026**, which is why the front door is a Gateway API
   implementation, not an Ingress controller.

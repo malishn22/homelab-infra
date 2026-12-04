@@ -1,0 +1,15 @@
+# Signs certificates with the "Homelab Local CA" (created 2025, valid to 2028-03), which the
+# home devices already trust. Its cert + key live in the Secret `homelab-ca` in the cert-manager
+# namespace, created by hand from the off-repo backup - NEVER committed:
+#   kubectl -n cert-manager create secret tls homelab-ca \
+#     --cert=~/homelab/backups/nginx-2026-12-04/certs/ca/ca.crt \
+#     --key=~/homelab/backups/nginx-2026-12-04/certs/ca/ca.key
+# Ask for a cert from any namespace with a Certificate whose issuerRef is
+# {kind: ClusterIssuer, name: homelab-ca}.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: homelab-ca
+spec:
+  ca:
+    secretName: homelab-ca

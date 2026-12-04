@@ -1,0 +1,22 @@
+# helm upgrade --install cert-manager jetstack/cert-manager --version v1.21.3 \
+#   -n cert-manager --create-namespace -f values.yaml
+# v1.21 is tested on Kubernetes 1.33-1.36; this cluster is 1.37. Move to 1.22 once it is GA.
+
+# Install the CRDs (Certificate, Issuer, ClusterIssuer, ...) with the chart, and keep them if the
+# release is uninstalled - deleting a CRD deletes every object of that kind with it.
+crds:
+  enabled: true
+  keep: true
+
+# Small footprint: three single-replica deployments (controller, webhook, cainjector).
+resources:
+  requests: {cpu: 10m, memory: 48Mi}
+  limits: {memory: 256Mi}
+webhook:
+  resources:
+    requests: {cpu: 10m, memory: 24Mi}
+    limits: {memory: 128Mi}
+cainjector:
+  resources:
+    requests: {cpu: 10m, memory: 48Mi}
+    limits: {memory: 256Mi}
