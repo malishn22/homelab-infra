@@ -1,0 +1,11 @@
+# linkding's settings. Nothing here is secret: there is no initial superuser (the account already
+# lives in the database on the PVC) and no external database.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: linkding-config
+  namespace: linkding
+data:
+  LD_DISABLE_BACKGROUND_TASKS: "False"
+  LD_DISABLE_URL_VALIDATION: "False"
+  LD_ENABLE_AUTH_PROXY: "False"

@@ -146,6 +146,12 @@ install commands and its caveats. The ones that bite from *this* side of the rep
   200 MB. Done on 2026-12-04: firing + resolved both reached Discord.
 - **CRI-O containers don't show up in `name!=""` cAdvisor queries**; they have no Docker name.
   Pod metrics come from kube-state-metrics, not cAdvisor's container panels.
+- **linkding runs on Kubernetes** (`linkding/k8s/`, since 2026-12-04) at `192.168.1.241:9090`;
+  its data is a PVC, not `linkding/data/`. That directory is the pre-migration copy, and its compose
+  file is a stopped rollback. Its logs are not in Loki: Promtail only tails Docker (fixed in the
+  monitoring phase).
+- **`homelab-ca` (cert-manager) holds the home CA's private key** as a Secret. It is created by hand
+  and never committed.
 - Nothing in `k8s/` is a secret: kubeadm generates its tokens at runtime, and the one bootstrap
   token from `init` was deleted (`kubeadm token list` is empty).
 

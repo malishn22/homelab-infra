@@ -1,0 +1,14 @@
+# /etc/linkding/data: both SQLite databases, secretkey.txt (Django's SECRET_KEY - losing it logs
+# everyone out), favicons and previews. That directory is the whole application.
+# local-path provisions it under /var/lib/k8s-data on its own LV; the StorageClass is Retain, so
+# deleting this PVC (or the namespace) keeps the data on disk.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: linkding-data
+  namespace: linkding
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi   # 4.5 MB on 2026-12-04; local-path does not enforce the size anyway

@@ -30,7 +30,7 @@ I’m using this project both as my real environment I rely on and as a playgrou
 
 ```text
 infra/
-├─ linkding/                   # Linkding bookmark manager stack
+├─ linkding/                   # Linkding bookmark manager — runs on Kubernetes (linkding/k8s/)
 │  ├─ .env.example             # Example env vars for Linkding
 │  ├─ docker-compose.yml       # Linkding container
 │  └─ README.md

@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: linkding
+  namespace: linkding
+spec:
+  replicas: 1
+  strategy:
+    # SQLite allows one writer, and the ReadWriteOnce volume attaches to one pod. A rolling update
+    # would start the new pod while the old one still holds the database.
+    type: Recreate
+  selector:
+    matchLabels:
+      app: linkding
+  template:
+    metadata:
+      labels:
+        app: linkding
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: linkding
+          # Same digest Compose ran (pinned 2026-09-10).
+          image: sissbruecker/linkding@sha256:e4fbafee44388d8555e34ffdc507224302989265009fc82f5f2762b789f0385a
+          envFrom:
+            - configMapRef:
+                name: linkding-config
+          ports:
+            - name: http
+              containerPort: 9090
+          volumeMounts:
+            - name: data
+              mountPath: /etc/linkding/data
+          securityContext:
+            # Starts as root (see namespace.yaml), then drops to www-data. No setuid binary can
+            # raise privileges again.
+            allowPrivilegeEscalation: false
+            capabilities:
+              # Default container caps minus everything this image does not use:
+              #   CHOWN               bootstrap.sh: chown -R www-data: data/
+              #   DAC_OVERRIDE,FOWNER root running migrations on files owned by uid 33
+              #   SETUID,SETGID       uwsgi `uid = www-data`, supervisord `user=www-data`
+              #   KILL                supervisord (root) signalling its www-data worker on stop
+              drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETUID"]
+          resources:
+            # ~175 MiB in Docker (2 uwsgi processes x 2 threads + the huey worker).
+            requests:
+              cpu: 50m
+              memory: 192Mi
+            limits:
+              memory: 512Mi
+          # bootstrap.sh runs migrations before uwsgi listens: give startup up to 2.5 minutes.
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            failureThreshold: 30
+          # Not ready = removed from the Service's endpoints (no traffic) until /health answers.
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+          # Wedged for 90 s = restart the container.
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 30
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: linkding-data

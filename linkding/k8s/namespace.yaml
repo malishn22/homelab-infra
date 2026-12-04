@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: linkding
+  labels:
+    # The image starts as root (bootstrap.sh chowns data/, supervisord runs as root) and only
+    # then drops to www-data (uid 33), so "restricted" would reject it. "baseline" allows a root
+    # start but still forbids privileged mode, hostPath, hostPort and host namespaces.
+    pod-security.kubernetes.io/enforce: baseline
+    # Show what the pod would need to change to meet "restricted", on every apply.
+    pod-security.kubernetes.io/warn: restricted
