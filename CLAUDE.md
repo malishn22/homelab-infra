@@ -138,16 +138,19 @@ touching those flags for exactly this reason.
 
 ## Disk
 
-`/var` is a separate 27 G LVM volume holding `/var/lib/docker`, currently around 36 % full. It was
-12 G and ~75 % full until 2026-07-22, when 16 G was reclaimed from an oversized swap volume — most
-of the conventions here are shaped by that earlier scarcity. Named volumes and images land there; bind mounts to `/home/...` do
-not. That is why bind mounts like `linkding/data` live under `/home` instead of a named volume:
-their growth would otherwise fill `/var`.
+`/var` is a separate 46.6 G LVM volume (`vg0-var`) holding `/var/lib/docker`. It was 12 G and
+~75 % full until mid-2026 — most of the conventions here are shaped by that earlier scarcity, and
+the placement rule still applies: named volumes and images land on `/var`; bind mounts to
+`/home/...` do not. That is why bind mounts like `linkding/data` live under `/home` instead of a
+named volume: their growth would otherwise fill `/var`. The VG has ~272 G unallocated, so growing
+`/var` is now a one-line `lvextend -r`, not a reshuffle.
 
-`scripts/docker-cleanup.sh` runs weekly via cron (`0 4 * * 0`) and prunes images, build cache, and
-stopped containers older than 168h. It appends to `scripts/docker-cleanup.log`, printing
-`df -h /var` before and after — that log is the **only** record the prune ran, because this host
-does not capture cron `CMD` lines in the journal.
+`scripts/docker-cleanup.sh` runs weekly via the systemd timer `docker-cleanup.timer` (Sun 04:00,
+`Persistent=true`, as `User=mali`) and prunes images and build cache older than 168h plus stopped
+containers. It appends to `scripts/docker-cleanup.log`, printing `df -h /var` before and after;
+`systemctl list-timers docker-cleanup.timer` shows the last and next run. (Earlier docs said
+cron — that entry never actually existed, so the prune had never run until the timer replaced it
+on 2026-12-04.)
 
 ## Never commit
 

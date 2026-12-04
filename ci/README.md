@@ -10,9 +10,9 @@ contain credentials and a few hundred MB of vendored binaries each) and are not 
 
 | Directory | Repository | systemd unit |
 |---|---|---|
-| `~/actions-runner` | `malishn22/calimali-backend` | `actions.runner.malishn22-calimali-backend.mali-debian.service` |
-| `~/actions-runner-ghms` | `malishn22/ghms-dev` | `actions.runner.malishn22-ghms-dev.mali-debian.service` |
-| `~/actions-runner-spotify-archiver` | `malishn22/spotify-archiver` | `actions.runner.malishn22-spotify-archiver.mali-debian.service` |
+| `~/runners/calimali-backend` | `malishn22/calimali-backend` | `actions.runner.malishn22-calimali-backend.mali-debian.service` |
+| `~/runners/ghms-dev` | `malishn22/ghms-dev` | `actions.runner.malishn22-ghms-dev.mali-debian.service` |
+| `~/runners/spotify-archiver` | `malishn22/spotify-archiver` | `actions.runner.malishn22-spotify-archiver.mali-debian.service` |
 | `~/runners/spotify-archiver-web` | `malishn22/spotify-archiver-web` | `actions.runner.malishn22-spotify-archiver-web.mali-debian.service` |
 
 All four are **repository-level** runners (not organisation-level), all registered under the
@@ -27,10 +27,25 @@ Labels are **not** stored on disk. These are v2-flow runners, so GitHub keeps la
 and the local `.runner` file has no `labels` key. Workflows target them with the default
 `runs-on: self-hosted`.
 
-> The directory layout is inconsistent: three runners sit at `~/actions-runner*` and the fourth at
-> `~/runners/<name>/`, a newer convention adopted in May 2026 and never applied retroactively.
-> Harmless, but noted so it reads as a choice rather than an oversight. Unifying it means editing
-> each unit's `ExecStart` path and running `systemctl daemon-reload`.
+### (Re)installing a runner
+
+All four were re-created on 2026-12-04 after the bare-metal reinstall, one directory per repo
+under `~/runners/`. The unit name derives from repo + runner name, not the directory, so it is
+stable across layouts. To add or rebuild one:
+
+```bash
+mkdir -p ~/runners/<repo> && tar -xzf actions-runner-linux-x64-<ver>.tar.gz -C ~/runners/<repo>
+cd ~/runners/<repo>
+./config.sh --url https://github.com/malishn22/<repo> --token <TOKEN> --name mali-debian --unattended --replace
+sudo ./svc.sh install mali && sudo ./svc.sh start
+```
+
+The token comes from repo → Settings → Actions → Runners → *New self-hosted runner* and expires
+after ~1 h. The runner's .NET runtime needs `libicu76` (and `liblttng-ust1t64`), which a minimal
+Debian install lacks — `config.sh` fails with a libicu error without them. Verify the SHA-256 of
+the tarball against the release notes. **Don't delete a runner on GitHub after registering it:**
+the name `mali-debian` is shared, and removing "the old one" there can delete the new
+registration — the service then logs `registration has been deleted from the server` and stops.
 
 ## Operating
 
@@ -43,8 +58,11 @@ done
 # Restart one
 sudo systemctl restart actions.runner.malishn22-ghms-dev.mali-debian.service
 
-# Live logs (the runner's own listener, not the job)
-journalctl -u actions.runner.malishn22-ghms-dev.mali-debian.service -f
+# Live logs (the runner's own listener, not the job) — needs sudo: mali is not in systemd-journal
+sudo journalctl -u actions.runner.malishn22-ghms-dev.mali-debian.service -f
+
+# Without sudo: is each listener connected?
+for r in ~/runners/*; do printf '%-22s ' "${r##*/}"; grep -ho 'Listening for Jobs' $(ls -t $r/_diag/Runner_*.log | head -1) | tail -1; done
 ```
 
 Per-job logs are not in the journal — they are files under each runner's `_diag/`:
@@ -56,28 +74,28 @@ when it bothers you; no service depends on them.
 
 ## Resource cost
 
-Each runner directory is ~2.3 GB and each idle listener holds ~800–950 MB resident — roughly
-9 GB of disk and 3.5 GB of RAM for four runners doing nothing. The disk is on `/home`
-(399 G, ~9 % used), so it is untidy rather than urgent.
+Each runner directory starts at ~680 MB and grows to ~2.3 GB as self-updates pile up; each idle
+listener holds ~800–950 MB resident — roughly 3.5 GB of RAM for four runners doing nothing. The
+disk is on `/home` (112 G LV), so growth is untidy rather than urgent.
 
-The pressure that *does* matter is `/var`: a 12 G LVM volume holding `/var/lib/docker`, sitting
-around 75 %. CI is a contributor — every push builds and pulls `:latest` images, and the old layers
-accumulate. That is what `../scripts/docker-cleanup.sh` exists to bound.
+The pressure that matters more is `/var` (46.6 G LV holding `/var/lib/docker`). CI is a
+contributor — every push builds and pulls `:latest` images, and the old layers accumulate. That is
+what `../scripts/docker-cleanup.sh` exists to bound.
 
 ### Reclaiming space
 
 The runner self-updates but never cleans up after itself. Per directory:
 
 ```bash
-cd ~/actions-runner            # repeat for each runner directory
-readlink bin                   # confirm this says bin.2.335.1 BEFORE the next line
+cd ~/runners/<repo>            # repeat for each runner directory
+readlink bin                   # note the CURRENT version, e.g. bin.2.339.0
+ls -d bin.* externals.*        # any OTHER version listed is superseded
 
-rm actions-runner-linux-x64-*.tar.gz   # original install archives, ~215 MB each
-rm -rf bin.2.334.0 externals.2.334.0   # superseded by the symlinked current version, ~670 MB
-rm -rf _work/_update                   # self-update staging, ~673 MB
+rm -rf bin.<old> externals.<old>   # only versions readlink did NOT point at, ~670 MB each
+rm -rf _work/_update               # self-update staging, ~673 MB
 ```
 
-That takes each directory from ~2.3 GB to roughly 700 MB. `_work/<repo>/` is the actual job
+That takes a grown directory from ~2.3 GB back to roughly 700 MB. `_work/<repo>/` is the actual job
 checkout and must stay — though for three of the four it is empty, since those repos check out
 fresh per run.
 
@@ -96,22 +114,28 @@ push to that repo", not "abandoned" — do not treat quiet as dead.
 
 ## The weekly prune
 
-```
-0 4 * * 0  ~/homelab/infra/scripts/docker-cleanup.sh >> ~/homelab/infra/scripts/docker-cleanup.log 2>&1
-```
-
-In the `mali` user crontab. Prunes images, build cache, and stopped containers older than 168h,
-printing `df -h /var` before and after.
-
-**This host records no cron `CMD` lines in the journal**, so `docker-cleanup.log` is the only
-evidence the job ran, and the only way to tell "the prune ran and `/var` is still 75 %" (meaning the
-prune is no longer sufficient) from "the prune never ran". Deleting the log breaks nothing — the
-script recreates it on the next run via `>>` — but it does blind you until the following Sunday.
-
-To keep it bounded, `/etc/logrotate.d/docker-cleanup`:
+A systemd timer, `docker-cleanup.timer` (Sun 04:00, `Persistent=true`), starts the oneshot
+`docker-cleanup.service`, which runs as `User=mali`:
 
 ```
-~/homelab/infra/scripts/docker-cleanup.log {
+ExecStart=/bin/sh -c '/home/mali/homelab/infra/scripts/docker-cleanup.sh >> /home/mali/homelab/infra/scripts/docker-cleanup.log 2>&1'
+```
+
+It prunes images and build cache older than 168h plus stopped containers, printing `df -h /var`
+before and after. `systemctl list-timers docker-cleanup.timer` shows the last and next run, and
+`Persistent=true` means a run missed while the box was off happens at the next boot. (This used to
+be documented as a crontab entry that, it turned out, never existed — so before 2026-12-04 the
+prune had never run automatically.)
+
+The log is the way to tell "the prune ran and `/var` is still high" (the prune is no longer
+sufficient) from "the prune never ran". Deleting it breaks nothing — the script recreates it via
+`>>`.
+
+To keep it bounded, `/etc/logrotate.d/docker-cleanup` (absolute path: logrotate runs as root and
+does **not** expand `~`):
+
+```
+/home/mali/homelab/infra/scripts/docker-cleanup.log {
     monthly
     rotate 6
     missingok
@@ -124,9 +148,11 @@ To keep it bounded, `/etc/logrotate.d/docker-cleanup`:
 
 - `.credentials` and `.credentials_rsaparams` in each runner directory hold the registration
   keypair. Never read, copy, or commit them.
-- Each `.path` file bakes in the `PATH` captured at `config.sh` time — all four currently lead with
-  a now-stale editor-server `remote-cli` directory. Harmless, but it means the runner's `PATH` is
-  not the login shell's `PATH`; a workflow that depends on a tool installed later may not find it.
+- Each `.path` file bakes in the `PATH` captured at `config.sh` time. All four were registered from
+  a VS Code remote terminal, so they include versioned `~/.vscode-server/cli/servers/Stable-<hash>/…`
+  directories that go stale on the next VS Code update. Harmless, but the runner's `PATH` is not
+  the login shell's; a workflow that depends on a tool installed later may not find it. Fix by
+  writing a plain `PATH` into `.path` and restarting the unit.
 - Self-hosted runners execute workflow code directly on this host with the `mali` user's
   privileges, including Docker socket access. That is acceptable for private repositories only —
   never enable one of these for a public repo accepting outside pull requests.
