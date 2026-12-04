@@ -77,7 +77,9 @@ reached on their own ports; a proxy in front of everything returns with the Kube
   must be readable by the container's user, **UID 65534 (`nobody`)**. Keep it owner 1000, group
   65534, mode `640`. A `600` file gives `permission denied` on every send. Both live in the
   bind-mounted directory, so fixing them needs only `docker kill -s HUP alertmanager`, no restart.
-- **`prometheus.yml` is a single-file bind mount, so a reload is not enough after editing it.**
+- **(Compose era, before 2026-12-04) `prometheus.yml` was a single-file bind mount, so a reload was not enough.**
+  On Kubernetes the configs are generated ConfigMaps with a content hash in the name: editing any
+  file under `monitoring/` and re-applying rolls the pod itself.
   Editors save by writing a new file and renaming it over the old one, which changes the inode; the
   container stays pinned to the old inode and keeps reading the stale copy. `docker restart
   prometheus` re-creates the mount. Validate first with a throwaway
@@ -137,21 +139,35 @@ Every one of these was hit while building the infra dashboards. Full detail in
 A single-node kubeadm cluster runs next to the Compose stacks; `k8s/README.md` has versions,
 install commands and its caveats. The ones that bite from *this* side of the repo:
 
-- **The Docker Prometheus scrapes kube-state-metrics at ClusterIP `10.96.100.10:8080`** (pinned in
-  `k8s/kube-state-metrics/values.yaml`). A Docker container reaches a ClusterIP because kube-proxy's
-  rules sit in the host's nat PREROUTING chain. If the cluster is down, that target shows `TargetDown`.
+- **The monitoring stack runs on Kubernetes since 2026-12-04** (`monitoring/kustomization.yaml` plus
+  `monitoring/k8s/`). Grafana is at `192.168.1.243:3000` and Prometheus at `192.168.1.243:9091`.
+  Apply with `kubectl apply --server-side -k monitoring/`: the dashboards ConfigMap is too big for
+  client-side apply's annotation. The configs, rules and dashboards stay in the same files, shared.
+  Only `prometheus.yml` and Promtail's config have k8s twins (`monitoring/k8s/*-k8s.yml`). The Compose
+  stack is stopped and kept as a rollback.
+- **Two namespaces, split by privilege:** `monitoring` (non-root apps) and `monitoring-host`
+  (node-exporter, cAdvisor, Promtail: hostPath, hostNetwork, privileged). Keep host access out of `monitoring`.
+- **Pods look like Docker containers to the dashboards.** The `kubelet-cadvisor` job relabels pod
+  metrics to `name=<namespace>-<container>`, compose project = namespace, compose service =
+  container. Promtail does the same for pod logs (`container`, `compose_project`, `compose_service`).
+  Keep both mappings in sync, or panels silently lose pods.
+- **Synthetic alert test, k8s version** (use a NEW alertname each time):
+  `kubectl -n monitoring exec deploy/prometheus -- wget -qO- --header='Content-Type: application/json' --post-data='[{"labels":{"alertname":"TestN","severity":"warning"}}]' http://alertmanager:9093/api/v2/alerts`,
+  then read `alertmanager_notifications_total{integration="discord"}` the same way. The webhook URL
+  and template are the Secret `monitoring/alertmanager-discord`. A missing key now stops the pod
+  from starting, instead of failing silently at the first alert.
+- **Never stream data out through `docker run`'s stdout without `--log-driver none`.** Docker logs
+  stdout, and Promtail ships it: a tar of the GHMS worlds on 2026-12-04 put 3.6 GB of binary into
+  Loki (expires 2026-12-11).
 - **Pods have an explicit memory budget** (~5.7 GiB allocatable, enforced by the kernel).
   `KubePodOOMKilled` names the right culprit, unlike `ContainerOOMKilled` on the Docker side, where
   nothing sets a limit. Prove the k8s alert path with a pod that has a 32 Mi limit and allocates
   200 MB. Done on 2026-12-04: firing + resolved both reached Discord.
-- **CRI-O containers don't show up in `name!=""` cAdvisor queries**; they have no Docker name.
-  Pod metrics come from kube-state-metrics, not cAdvisor's container panels.
 - **linkding runs on Kubernetes** (`linkding/k8s/`, since 2026-12-04) at `192.168.1.241:9090`;
   its data is a PVC, not `linkding/data/`. That directory is the pre-migration copy, and its compose
-  file is a stopped rollback. Its logs are not in Loki: Promtail only tails Docker (fixed in the
-  monitoring phase).
+  file is a stopped rollback. Its logs reach Loki through Promtail's `kubernetes` job.
 - **spotify-archiver runs on Kubernetes** (apps repo, since 2026-12-04). Prometheus scrapes its
-  backend at pinned ClusterIP `10.96.100.11:8000`; the nightly sync is a CronJob, and a failure
+  backend as `backend.spotify-archiver:8000`; the nightly sync is a CronJob, and a failure
   fires `KubeJobFailed`.
 - **`homelab-ca` (cert-manager) holds the home CA's private key** as a Secret. It is created by hand
   and never committed.

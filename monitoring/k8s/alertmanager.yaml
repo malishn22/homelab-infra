@@ -1,0 +1,81 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: alertmanager-data, namespace: monitoring}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  # Silences and the notification log (what was already sent - this is what makes a restart
+  # not re-notify every firing alert).
+  resources: {requests: {storage: 100Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: alertmanager, namespace: monitoring}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: alertmanager}}
+  template:
+    metadata: {labels: {app: alertmanager}}
+    spec:
+      automountServiceAccountToken: false
+      # The ISP DNS-blocks discord.com (its resolver hands back a block page with a bogus cert).
+      # Alertmanager only ever resolves discord.com, so it skips cluster DNS entirely.
+      # single-request-reopen: glibc's parallel A/AAAA lookups otherwise stall 5 s through the
+      # node's NAT (see apps discord-bot).
+      dnsPolicy: "None"
+      dnsConfig:
+        nameservers: [8.8.8.8, 8.8.4.4]
+        options: [{name: single-request-reopen}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager@sha256:690c7b525f4367aa91f73e2f91c632206d32e97c6384bdbf2fb7a861b420340d  # 0.34.0, same as Compose
+          args:
+            - --config.file=/etc/alertmanager/alertmanager.yml
+            - --storage.path=/alertmanager
+            # Single instance: no gossip cluster, so don't open the cluster port.
+            - --cluster.listen-address=
+          ports: [{name: http, containerPort: 9093}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: data, mountPath: /alertmanager}
+            - {name: etc, mountPath: /etc/alertmanager, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: alertmanager-data}
+        # A projected volume merges several sources into one directory - here the exact layout
+        # alertmanager.yml expects: the config (ConfigMap, from git) next to the two personal
+        # files (Secret, never in git): the webhook URL and the template with name + Discord id.
+        # A missing Secret key fails the pod at start, unlike Compose, where a missing
+        # discord_url only surfaced at the first alert.
+        - name: etc
+          projected:
+            sources:
+              - configMap:
+                  name: alertmanager-config
+                  items: [{key: alertmanager.yml, path: alertmanager.yml}]
+              - secret:
+                  name: alertmanager-discord
+                  items:
+                    - {key: discord_url, path: discord_url}
+                    - {key: discord.tmpl, path: templates/discord.tmpl}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: alertmanager, namespace: monitoring}
+spec:
+  selector: {app: alertmanager}
+  ports: [{name: http, port: 9093, targetPort: http}]

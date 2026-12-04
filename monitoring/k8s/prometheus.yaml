@@ -1,0 +1,91 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: prometheus-data, namespace: monitoring}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  # Retention is 15d OR 2GB, whichever bites first (the flags below). Room to spare.
+  resources: {requests: {storage: 10Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus, namespace: monitoring}
+spec:
+  replicas: 1
+  # The TSDB takes an exclusive lock: a second Prometheus on the same volume would refuse to start.
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: prometheus}}
+  template:
+    metadata: {labels: {app: prometheus}}
+    spec:
+      serviceAccountName: prometheus
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534   # nobody, the image's own user
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: prometheus
+          image: prom/prometheus@sha256:49214755b6153f90a597adcbff0252cc61069f8ab69ce8411285cd4a560e8038  # 3.7.3, same as Compose
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            # STANDING RULE: retention is enforced against data that already exists. Lowering
+            # either value below current usage deletes the oldest blocks on the next start.
+            - --storage.tsdb.retention.time=15d
+            - --storage.tsdb.retention.size=2GB
+            # POST /-/reload re-reads config and rules (no restart, no WAL replay).
+            - --web.enable-lifecycle
+          ports: [{name: http, containerPort: 9090}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: http}
+            periodSeconds: 30
+            failureThreshold: 4
+          # Startup replays the WAL; give it up to 5 minutes before liveness counts.
+          startupProbe:
+            httpGet: {path: /-/ready, port: http}
+            periodSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: {cpu: 100m, memory: 384Mi}   # ~270 MiB in Docker
+            limits: {memory: 1536Mi}
+          volumeMounts:
+            - {name: data, mountPath: /prometheus}
+            - {name: config, mountPath: /etc/prometheus/prometheus.yml, subPath: prometheus.yml}
+            - {name: rules, mountPath: /etc/prometheus/rules}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: prometheus-data}
+        - name: config
+          configMap: {name: prometheus-config}
+        - name: rules
+          configMap: {name: prometheus-rules}
+---
+# In-cluster name `prometheus:9090` - what Grafana's provisioned datasource already points at.
+apiVersion: v1
+kind: Service
+metadata: {name: prometheus, namespace: monitoring}
+spec:
+  selector: {app: prometheus}
+  ports: [{name: http, port: 9090, targetPort: http}]
+---
+# LAN: 192.168.1.243:9091, the host port Compose used (9090 was linkding's).
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus-lan
+  namespace: monitoring
+  annotations:
+    metallb.io/loadBalancerIPs: 192.168.1.243
+    metallb.io/allow-shared-ip: monitoring
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Cluster   # required to share the IP with grafana-lan
+  selector: {app: prometheus}
+  ports: [{name: http, port: 9091, targetPort: http}]

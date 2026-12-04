@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: loki-data, namespace: monitoring}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  # 7 days of logs (retention_period 168h in loki-config.yml). 1.7 GB on 2026-12-04.
+  resources: {requests: {storage: 20Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: loki, namespace: monitoring}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}   # single-binary Loki with a filesystem store: one writer only
+  selector: {matchLabels: {app: loki}}
+  template:
+    metadata: {labels: {app: loki}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: loki
+          image: grafana/loki@sha256:70b9f699fc9bb868b62f1cfd4f787dfa50242f1fd92e6089787d5d7daea75fe8  # 3.7.3, same as Compose
+          args: ["-config.file=/etc/loki/loki-config.yml"]
+          ports:
+            - {name: http, containerPort: 3100}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 10
+          startupProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}   # ~710 MiB in Docker
+            limits: {memory: 2Gi}
+          volumeMounts:
+            - {name: data, mountPath: /loki}
+            - {name: config, mountPath: /etc/loki/loki-config.yml, subPath: loki-config.yml}
+            # The ruler reads /etc/loki/rules/<tenant>/: with auth disabled the tenant is "fake".
+            - {name: rules, mountPath: /etc/loki/rules/fake}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: loki-data}
+        - name: config
+          configMap: {name: loki-config}
+        - name: rules
+          configMap: {name: loki-rules}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: loki, namespace: monitoring}
+spec:
+  selector: {app: loki}
+  ports: [{name: http, port: 3100, targetPort: http}]

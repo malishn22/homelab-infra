@@ -1,0 +1,40 @@
+# Prometheus asks the API server which nodes exist (kubernetes_sd) and scrapes each kubelet's
+# built-in cAdvisor at https://<node>:10250/metrics/cadvisor, authenticating with this
+# ServiceAccount's token. RBAC is deny-by-default: these are the only verbs it gets.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: prometheus, namespace: monitoring}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: monitoring-prometheus}
+rules:
+  - apiGroups: [""]
+    resources: [nodes, nodes/metrics]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: monitoring-prometheus}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: monitoring-prometheus}
+subjects: [{kind: ServiceAccount, name: prometheus, namespace: monitoring}]
+---
+# Promtail lists pods to learn which log files under /var/log/pods belong to which namespace,
+# pod and container.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: promtail, namespace: monitoring-host}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: monitoring-promtail}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: monitoring-promtail}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: monitoring-promtail}
+subjects: [{kind: ServiceAccount, name: promtail, namespace: monitoring-host}]

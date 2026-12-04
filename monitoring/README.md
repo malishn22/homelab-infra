@@ -1,11 +1,45 @@
 # 📡 Monitoring Stack
 
 This folder contains the full monitoring setup for the homelab, including **Prometheus**, **Grafana**, **Node Exporter**, **cAdvisor**, **Loki/Promtail** and **Alertmanager**.  
-All components run inside Docker and share the `homelab` Docker network so Prometheus can scrape them.
+> **Runs on Kubernetes since 2026-12-04.** See *Kubernetes* just below. The component notes further
+> down still describe what each piece does. Their Docker commands (`docker exec`, `docker restart`)
+> are from the Compose era. The Compose stack in `docker-compose.yml` is stopped and kept as a rollback.
+
+## ☸️ Kubernetes
+
+```bash
+kubectl apply --server-side -k infra/monitoring/      # everything (configs from the files here)
+kubectl -n monitoring get pods,svc; kubectl -n monitoring-host get pods
+```
+
+| | Where |
+|---|---|
+| Grafana | `http://192.168.1.243:3000` (same users and dashboards; `grafana.db` was copied) |
+| Prometheus | `http://192.168.1.243:9091` |
+| Alertmanager, Loki | in-cluster only (`alertmanager:9093`, `loki:3100`) |
+
+- **Layout:** `kustomization.yaml` (here, so it can read the existing files) turns
+  `prometheus/rules/`, `loki/`, `alertmanager/alertmanager.yml` and `grafana/` into ConfigMaps.
+  Workloads are in `k8s/`. `k8s/prometheus-k8s.yml` and `k8s/promtail-k8s.yml` are the cluster
+  versions of the two configs that had to change (targets, pod discovery).
+- **Namespaces:** `monitoring` (Prometheus, Loki, Grafana, Alertmanager, kube-state-metrics;
+  non-root) and `monitoring-host` (node-exporter, cAdvisor, Promtail: privileged host access).
+- **Hand-made Secrets** (never committed):
+  `kubectl -n monitoring create secret generic grafana-admin --from-env-file=<(grep -E '^GF_SECURITY_ADMIN_(USER|PASSWORD)=' .env)`
+  and `kubectl -n monitoring create secret generic alertmanager-discord --from-file=discord_url=alertmanager/discord_url --from-file=discord.tmpl=alertmanager/templates/discord.tmpl`.
+- **What is scraped:** pods through the kubelet's cAdvisor (job `kubelet-cadvisor`, relabelled to
+  Docker-style `name` and compose labels so the dashboards cover them), Docker containers through
+  the standalone cAdvisor, GHMS on its host port `192.168.1.15:8000` until it moves. Pod logs come
+  from `/var/log/pods` via Promtail's `kubernetes` job, with the same label mapping.
+- **Retention is unchanged** (Prometheus 15d / 2GB, Loki 168h), and the history was carried over:
+  each volume was copied cold into its PVC, file counts compared.
+- **Prove alerting after any change** with the synthetic test in `../CLAUDE.md` (kubectl version).
+- node-exporter now runs with `hostNetwork`, so unlike in Docker it **does** see the host NICs.
+
+## 🐳 Components (Compose era)
 
 ---
 
-## 🧩 Components
 
 ### **Prometheus**
 Collects metrics from exporters and services.

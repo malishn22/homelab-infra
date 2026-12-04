@@ -1,0 +1,57 @@
+# The monitoring stack on Kubernetes:  kubectl apply --server-side -k infra/monitoring/
+# (--server-side: the dashboards ConfigMap is ~190 KB; client-side apply would also copy it into
+#  an annotation capped at 256 KB.)
+#
+# Lives at monitoring/ rather than k8s/ because kustomize only reads files at or below its own
+# directory, and the configs, rules and dashboards stay where they are, shared, in git.
+#
+# Two Secrets are created by hand first, never committed (see README.md):
+#   monitoring/grafana-admin          GF_SECURITY_ADMIN_USER, GF_SECURITY_ADMIN_PASSWORD
+#   monitoring/alertmanager-discord   discord_url, discord.tmpl
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - k8s/namespaces.yaml
+  - k8s/rbac.yaml
+  - k8s/prometheus.yaml
+  - k8s/loki.yaml
+  - k8s/alertmanager.yaml
+  - k8s/grafana.yaml
+  - k8s/host-agents.yaml
+
+# Generated ConfigMaps get a content hash in their name (prometheus-config-7h2k9...). Editing a
+# file changes the name, which changes the pod template, which rolls the pod. No stale-config
+# trap like the Compose single-file mounts.
+configMapGenerator:
+  - name: prometheus-config
+    namespace: monitoring
+    files: [prometheus.yml=k8s/prometheus-k8s.yml]
+  - name: prometheus-rules
+    namespace: monitoring
+    files: [prometheus/rules/homelab.yml]
+  - name: loki-config
+    namespace: monitoring
+    files: [loki/loki-config.yml]
+  - name: loki-rules
+    namespace: monitoring
+    files: [loki/rules/fake/rules.yml]
+  - name: alertmanager-config
+    namespace: monitoring
+    files: [alertmanager/alertmanager.yml]
+  - name: grafana-datasources
+    namespace: monitoring
+    files: [grafana/provisioning/datasources/datasource.yml]
+  - name: grafana-dashboard-providers
+    namespace: monitoring
+    files: [grafana/provisioning/dashboards/dashboards.yml]
+  - name: grafana-dashboards
+    namespace: monitoring
+    files:
+      - grafana/dashboards/containers.json
+      - grafana/dashboards/ghms.json
+      - grafana/dashboards/host.json
+      - grafana/dashboards/spotify-archiver.json
+      - grafana/dashboards/system-ci.json
+  - name: promtail-config
+    namespace: monitoring-host
+    files: [promtail.yml=k8s/promtail-k8s.yml]

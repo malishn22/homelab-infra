@@ -1,0 +1,75 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: grafana-data, namespace: monitoring}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  # grafana.db (users, preferences, annotations) and plugins. 55 MB on 2026-12-04.
+  resources: {requests: {storage: 2Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grafana, namespace: monitoring}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}   # SQLite: one writer
+  selector: {matchLabels: {app: grafana}}
+  template:
+    metadata: {labels: {app: grafana}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 472
+        runAsGroup: 0     # the image's grafana user is uid 472, gid 0
+        fsGroup: 472
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: grafana
+          image: grafana/grafana@sha256:70d9599b186ce287be0d2c5ba9a78acb2e86c1a68c9c41449454d0fc3eeb84e8  # 12.3.0, same as Compose
+          env:
+            - {name: GF_PLUGINS_PREINSTALL, value: "grafana-clock-panel,grafana-polystat-panel"}
+          envFrom:
+            # GF_SECURITY_ADMIN_USER / _PASSWORD. Only used when grafana.db has no admin yet.
+            - secretRef: {name: grafana-admin}
+          ports: [{name: http, containerPort: 3000}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 10
+          startupProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}   # ~115 MiB in Docker
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/grafana}
+            - {name: datasources, mountPath: /etc/grafana/provisioning/datasources}
+            - {name: dashboard-providers, mountPath: /etc/grafana/provisioning/dashboards}
+            - {name: dashboards, mountPath: /etc/grafana/dashboards}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: grafana-data}
+        - name: datasources
+          configMap: {name: grafana-datasources}
+        - name: dashboard-providers
+          configMap: {name: grafana-dashboard-providers}
+        - name: dashboards
+          configMap: {name: grafana-dashboards}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana-lan
+  namespace: monitoring
+  annotations:
+    metallb.io/loadBalancerIPs: 192.168.1.243
+    metallb.io/allow-shared-ip: monitoring
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Cluster
+  selector: {app: grafana}
+  ports: [{name: http, port: 3000, targetPort: http}]

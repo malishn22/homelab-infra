@@ -649,7 +649,7 @@
         "type": "prometheus",
         "uid": "prometheus-homelab"
       },
-      "description": "Seconds since cAdvisor last saw each scheduler container. Small/green = running; large/red or missing = the container is down.",
+      "description": "Seconds since the spotify-sync CronJob last completed successfully (kube-state-metrics). Runs daily at 06:00 UTC, so up to ~24h is normal; over ~26h means a run was missed or failed (a failure also fires KubeJobFailed). Replaced the Ofelia container-liveness panel when the sync moved to Kubernetes.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -701,14 +701,14 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "time() - max by (name) (container_last_seen{name=~\"spotify-archiver-(ofelia|spotify-export).*\"})",
+          "expr": "time() - kube_cronjob_status_last_successful_time{namespace=\"spotify-archiver\", cronjob=\"spotify-sync\"}",
           "instant": true,
-          "legendFormat": "{{name}}",
+          "legendFormat": "spotify-sync",
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Scheduler container liveness",
+      "title": "Last successful sync (CronJob)",
       "type": "stat"
     },
     {
@@ -1060,7 +1060,7 @@
           },
           "direction": "backward",
           "editorMode": "code",
-          "expr": "{container=\"spotify-archiver-ofelia-1\"} |= \"src.sync\"",
+          "expr": "{container=\"spotify-archiver-sync\"} |= \"src.sync\"",
           "queryType": "range",
           "refId": "A"
         }
@@ -1105,12 +1105,12 @@
             "uid": "loki-homelab"
           },
           "editorMode": "code",
-          "expr": "{container=~\"spotify-archiver-(spotify-export|ofelia).*\"}",
+          "expr": "{container=\"spotify-archiver-sync\"}",
           "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Scheduler logs",
+      "title": "Sync job logs",
       "type": "logs"
     },
     {
@@ -1118,7 +1118,7 @@
         "type": "prometheus",
         "uid": "prometheus-homelab"
       },
-      "description": "Is Prometheus actually scraping the exporters this dashboard depends on (the spotify-archiver backend and cAdvisor)?\n\nThis exists because a failed scrape and a healthy quiet system look identical: if the exporter dies, every panel below goes flat and empty, which reads as 'nothing is happening' when it really means 'I have stopped being able to see'. OK here means the graphs below are current. DOWN means they are stale \u2014 do not trust them. NO DATA means Grafana cannot reach Prometheus at all, so nothing on this page is live.",
+      "description": "Is Prometheus actually scraping the exporters this dashboard depends on (the spotify-archiver backend and cAdvisor)?\n\nThis exists because a failed scrape and a healthy quiet system look identical: if the exporter dies, every panel below goes flat and empty, which reads as 'nothing is happening' when it really means 'I have stopped being able to see'. OK here means the graphs below are current. DOWN means they are stale — do not trust them. NO DATA means Grafana cannot reach Prometheus at all, so nothing on this page is live.",
       "fieldConfig": {
         "defaults": {
           "color": {
