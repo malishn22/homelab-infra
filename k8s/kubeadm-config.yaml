@@ -34,22 +34,24 @@ failSwapOn: false
 memorySwap:
   swapBehavior: NoSwap
 
-# Memory budget on a 27 GiB box shared with Docker.
-# The scheduler only places pods into "allocatable" memory:
+# Memory budget on a 27 GiB box. The scheduler only places pods into "allocatable" memory:
 #   allocatable = capacity - systemReserved - kubeReserved - evictionHard
-#               = ~27 - 20 - 0.5 - 1  = ~5.5 GiB for all pods, control plane included.
-# systemReserved covers what kubelet can't see: up to two GHMS game servers (12 + 8 GiB worst case),
-# the remaining Compose stacks, the CI runners and the OS. Shrink it in Phase 7, when the game
-# servers become pods themselves.
+#               = ~27 - 3 - 0.5 - 1  = ~22.5 GiB for all pods, game servers included.
+# systemReserved is what kubelet can't see: the OS, Docker (the CI runners' image builds) and
+# the runners themselves. It was 20Gi until Phase 7 (2026-12-07), while the GHMS game servers
+# ran on Docker outside kubelet's view; now they are pods and count inside allocatable.
+# Changing it: edit here AND /var/lib/kubelet/config.yaml (kubeadm only writes that file at
+# init/upgrade), then `sudo systemctl restart kubelet`. Running pods keep running.
 systemReserved:
-  memory: 20Gi
+  memory: 3Gi
   cpu: "2"
 # kubelet and CRI-O themselves (they run outside pods).
 kubeReserved:
   memory: 512Mi
   cpu: 500m
-# When the whole host (Docker included) gets below 1 GiB free, kubelet evicts pods,
-# so a game server gets the memory instead of the OOM killer picking a victim.
+# When the whole host (Docker included) gets below 1 GiB free, kubelet evicts pods instead of
+# letting the OOM killer pick a victim. Pods using more than they requested go first; game
+# servers (memory request = limit) never do, so they are evicted last.
 evictionHard:
   memory.available: 1Gi
   nodefs.available: 10%

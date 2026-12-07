@@ -1,0 +1,21 @@
+# metrics-server: the cluster's live usage meter. Every 15 s it reads each pod's CPU and memory
+# from the kubelet and serves the latest sample as the metrics.k8s.io API. That's what
+# `kubectl top` shows, and what GHMS reads for its per-server RAM/CPU on Kubernetes.
+# No history: Prometheus keeps that.
+# Install / upgrade:
+#   helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
+#   helm upgrade --install metrics-server metrics-server/metrics-server --version 3.14.0 \
+#     --namespace kube-system -f infra/k8s/metrics-server/values.yaml
+
+args:
+  # kubeadm's kubelet serving certificate is self-signed (not issued by the cluster CA), so
+  # metrics-server can't verify it. Same trade-off as Prometheus' kubelet-cadvisor job.
+  - --kubelet-insecure-tls
+
+# Explicit budget: pods share a fixed allocatable on this box (see ../kubeadm-config.yaml).
+resources:
+  requests:
+    cpu: 20m
+    memory: 48Mi
+  limits:
+    memory: 128Mi
