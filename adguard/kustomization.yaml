@@ -1,0 +1,10 @@
+# At the stack root because the seed config lives here, and kustomize reads nothing above its
+# own directory. Apply: kubectl apply --server-side -k infra/adguard/
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - k8s/adguard.yaml
+configMapGenerator:
+  - name: adguard-seed
+    namespace: adguard
+    files: [AdGuardHome.seed.yaml]

@@ -93,6 +93,20 @@ groups:
             `kubectl -n {{ $labels.namespace }} create job --from=cronjob/<name> <name>-manual`.
             Delete the failed Job once handled to resolve this alert.
 
+      # AdGuard is the LAN's DNS: when it's down, every device that uses it loses names (and so
+      # the internet). The host itself doesn't use it, so the cluster can always recover.
+      - alert: LanDnsDown
+        expr: kube_deployment_status_replicas_available{namespace="adguard", deployment="adguard"} < 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'AdGuard (LAN DNS at 192.168.1.244) has no ready pod'
+          description: >-
+            Devices using it can't resolve anything. Check `kubectl -n adguard get pods` and
+            `kubectl -n adguard logs deploy/adguard`. Quick escape: set the router's DHCP DNS back
+            to automatic (infra/adguard/README.md).
+
       - alert: KubePodEvicted
         expr: kube_pod_status_reason{reason="Evicted"} == 1
         for: 0m
