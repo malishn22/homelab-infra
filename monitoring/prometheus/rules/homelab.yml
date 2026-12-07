@@ -135,6 +135,54 @@ groups:
             ~/homelab/infra/scripts/docker-cleanup.sh, and check the Host Machine filesystem
             trend panel to see whether CI churn is outpacing the weekly prune.
 
+      # The PVs (local-path). PVC sizes are NOT enforced, so one runaway app can fill the whole LV;
+      # kubelet doesn't watch this filesystem, so nothing evicts - writes just start failing.
+      - alert: K8sDataFillingUp
+        expr: >-
+          100 * (1 - node_filesystem_avail_bytes{job="node", mountpoint="/var/lib/k8s-data"}
+          / node_filesystem_size_bytes{job="node", mountpoint="/var/lib/k8s-data"}) > 85
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: '/var/lib/k8s-data (PersistentVolumes) is {{ $value | printf "%.0f" }}% full'
+          description: >-
+            Find the PVC that grew: `sudo du -sh /var/lib/k8s-data/*` (directories are named
+            pvc-<uid>_<namespace>_<claim>). Grow the LV online with
+            `sudo lvextend -r -L +10G vg0/k8s-data`.
+
+      # CRI-O's images = kubelet's imagefs. kubelet image GC starts at 85% and evictionHard
+      # (imagefs.available 15%) evicts pods at the same point, so warn well before.
+      - alert: K8sImagesFillingUp
+        expr: >-
+          100 * (1 - node_filesystem_avail_bytes{job="node", mountpoint="/var/lib/containers"}
+          / node_filesystem_size_bytes{job="node", mountpoint="/var/lib/containers"}) > 75
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: '/var/lib/containers (CRI-O images) is {{ $value | printf "%.0f" }}% full'
+          description: >-
+            At 85% kubelet garbage-collects images and starts evicting pods. See what's stored
+            with `sudo crictl images`, remove unused ones with `sudo crictl rmi --prune`, or
+            grow the LV with `sudo lvextend -r -L +10G vg0/k8s-runtime`.
+
+      # A single host cannot alert about its own death - monitoring dies with it. This is the
+      # next best thing: a message within minutes of coming back, so an outage never goes
+      # unnoticed. Fires while uptime < 10 min, then resolves by itself.
+      - alert: HostRebooted
+        expr: time() - node_boot_time_seconds{job="node"} < 600
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The host rebooted {{ $value | humanizeDuration }} ago'
+          description: >-
+            Unplanned? Check what happened before it went down with `journalctl -b -1 -e`
+            (a crash or power loss shows as "crash" in `last -x reboot`). Everything should
+            recover on its own: LUKS unlocks via TPM, the k8s LVs mount, pods restart, and a
+            missed nightly sync catches up within 6 h.
+
       - alert: HostMemoryPressure
         expr: >-
           100 * (1 - node_memory_MemAvailable_bytes{job="node"}
