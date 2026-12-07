@@ -59,18 +59,23 @@ reached on their own ports; a proxy in front of everything returns with the Kube
 - **Loki rules need the `fake/` tenant subdirectory.** `auth_enabled: false` means the tenant id
   is the literal `fake`. A rule file one level up is ignored with nothing logged.
 - **The Discord webhook is never in a committed file.** Alertmanager does not expand env vars in
-  its YAML, so `alertmanager.yml` uses `webhook_url_file` pointing at the gitignored
-  `alertmanager/discord_url`. Treat that file exactly like a `.env` — the user writes it.
-- **A missing `discord_url` does not stop Alertmanager starting** (verified against 0.34.0). It
-  boots, listens, and looks healthy; the file is only read when a notification is sent. So a
-  dead notification path is invisible until the first real alert. Prove it with the synthetic
-  `POST /api/v2/alerts` test in `monitoring/README.md`, never by looking at container health.
+  its YAML, so `alertmanager.yml` uses `webhook_url_file`. On Kubernetes that file comes from the
+  Secret `monitoring/alertmanager-discord` (keys `discord_url`, `discord.tmpl`), created by hand
+  by the user. To change either: recreate the Secret, then
+  `kubectl -n monitoring rollout restart deploy/alertmanager`. A Secret mounted as a volume
+  does refresh in place, but only after up to a minute, and Alertmanager only re-reads on
+  reload, so the restart is the reliable path. The gitignored `alertmanager/discord_url` file is
+  the Compose-era copy.
+- **A healthy-looking Alertmanager proves nothing about delivery.** The file is only read when a
+  notification is sent. On k8s a *missing key* stops the pod starting, but a wrong URL or a
+  blocked DNS name still fails only at send time. Prove it with the synthetic test (k8s version
+  under Kubernetes below), never by looking at pod health.
 - **Testing alerts: change the `alertname` each time.** Alertmanager dedups by label set, so
   re-sending identical labels is the same alert still firing and stays quiet until
   `repeat_interval` (12h for warning). And it logs nothing on success — only failures — so an
   empty log plus no Discord message looks identical to a broken pipeline. Read
   `alertmanager_notifications_total` / `_failed_total` instead of the log.
-- **Two more files must exist *and be readable*, and neither is checked at startup.** Both were
+- **(Compose era — the k8s Secret mount handles both of these.) Two more files must exist *and be readable*, and neither is checked at startup.** Both were
   wrong after the 2026-12-04 reinstall, so every alert failed silently until a test caught it:
   `alertmanager/templates/discord.tmpl` (gitignored, copied from `.example` by the user; without it
   every send fails with `template "discord.name" not defined`), and `alertmanager/discord_url`
@@ -88,11 +93,13 @@ reached on their own ports; a proxy in front of everything returns with the Kube
 - **A Discord mention is `<@` + numeric id + `>`.** A username does not work; Discord resolves
   mentions by id only and renders anything else as plain text, pinging nobody. The brackets are
   applied in `alertmanager.yml`, so `templates/discord.tmpl` holds only the bare digits.
-- **Discord is DNS-blocked by the ISP**, so the alertmanager service carries
-  `dns: [8.8.8.8, 8.8.4.4]`. Do not "tidy that away" — without it `discord.com` resolves to a
+- **Discord is DNS-blocked by the ISP**, so the alertmanager pod carries `dnsPolicy: None` with
+  `dnsConfig.nameservers: [8.8.8.8, 8.8.4.4]` (the Compose stack had `dns:`). Do not "tidy that
+  away" — without it `discord.com` resolves to a
   block page serving a self-signed cert and every notification fails with
-  `x509: certificate is not valid for any names`, while the container still looks healthy. The
-  block is DNS-only; the override is deliberately scoped to that one container.
+  `x509: certificate is not valid for any names`, while the pod still looks healthy. The
+  block is DNS-only; the override is deliberately scoped to that one pod. It also means
+  Alertmanager can't resolve cluster names, which it never needs to.
 - **Never do a full-file Write on `monitoring/docker-compose.yml`** — the `PreToolUse` retention
   guard denies any write whose new text contains `storage.tsdb.retention`, and that string is
   already in the prometheus `command:` block. Use narrow Edits anchored elsewhere in the file.
@@ -106,11 +113,15 @@ Every one of these was hit while building the infra dashboards. Full detail in
 `monitoring/README.md`.
 
 - node-exporter is scraped as job **`node`**, not `node-exporter`. cAdvisor is job `cadvisor`.
-- **node-exporter cannot see the host's NICs.** It runs on the `homelab` bridge, and
-  `/proc/net/dev` is generated per *network namespace* — resolved from the reading process, not
-  the mount it came through — so `--path.rootfs=/host` does not help. `node_network_*` is this
-  container's own veth (i.e. scrape traffic). Host NIC throughput comes from cAdvisor's root
-  cgroup: `container_network_*{id="/", interface=~"eno1|wlp3s0|tailscale0"}`.
+- **Host NIC traffic is `node_network_*{job="node", device="eno1"}`** since node-exporter runs
+  with `hostNetwork` on k8s. Under Compose it sat on the `homelab` bridge, and `/proc/net/dev`
+  is generated per *network namespace* (resolved from the reading process, not the mount), so it
+  only saw its own veth. That's why older notes use cAdvisor's root cgroup
+  (`container_network_*{id="/"}`). `device` also lists `cni0`, `flannel.1`, `docker0` and many
+  `veth*`: never sum across devices, or pod traffic is counted twice.
+- Cluster components are scraped **per pod** via `kubernetes_sd_configs role: pod` (jobs
+  `traefik`, `coredns`, `cert-manager`; `instance` = pod name), because CoreDNS has two replicas
+  and Traefik's Service doesn't expose its metrics port.
 - **Every cAdvisor container query needs `name!=""`.** Only 20 of ~64 CPU series are containers;
   the rest are systemd slices and the root cgroup, and the root cgroup is the entire machine.
 - **GHMS game servers carry no Compose labels** — GHMS creates them through the Docker socket, not
@@ -187,8 +198,9 @@ touching those flags for exactly this reason.
 ~75 % full until mid-2026 — most of the conventions here are shaped by that earlier scarcity, and
 the placement rule still applies: named volumes and images land on `/var`; bind mounts to
 `/home/...` do not. That is why bind mounts like the GHMS worlds live under `/home` instead of a
-named volume: their growth would otherwise fill `/var`. The VG has ~272 G unallocated, so growing
-`/var` is now a one-line `lvextend -r`, not a reshuffle.
+named volume: their growth would otherwise fill `/var`. Kubernetes has its own two LVs:
+`/var/lib/k8s-data` (40 G, the PVs) and `/var/lib/containers` (30 G, CRI-O images). The VG has
+~200 G unallocated, so growing any of them is a one-line `lvextend -r`, not a reshuffle.
 
 `scripts/docker-cleanup.sh` runs weekly via the systemd timer `docker-cleanup.timer` (Sun 04:00,
 `Persistent=true`, as `User=mali`) and prunes images and build cache older than 168h plus stopped
