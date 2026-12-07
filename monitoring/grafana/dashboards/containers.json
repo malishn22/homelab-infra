@@ -1481,7 +1481,7 @@
         "type": "loki",
         "uid": "loki-homelab"
       },
-      "description": "Total log lines Loki holds for the current selection, over a FIXED 7-day window that ignores the time picker. 7d is Loki's full retention (retention_period: 168h), so this is everything there is.\n\nRead it against the logs panel beside it:\n- logs empty, this tile shows a number -> the selection is simply QUIET. Widen the time range. a Discord bot only logs when someone uses it, and some stacks are idle for days at a time.\n- logs empty, this tile shows 'none in 7 days' -> Loki has nothing. Either the container never writes to stdout, or Promtail is not tailing it \u2014 check 'docker logs <name>' and then 'docker logs promtail'.",
+      "description": "Total log lines Loki holds for the current selection, over a FIXED 7-day window that ignores the time picker. 7d is Loki's full retention (retention_period: 168h), so this is everything there is.\n\nRead it against the logs panel beside it:\n- logs empty, this tile shows a number -> the selection is simply QUIET. Widen the time range. a Discord bot only logs when someone uses it, and some stacks are idle for days at a time.\n- logs empty, this tile shows 'none in 7 days' -> Loki has nothing. Either the container never writes to stdout, or the log shipper is not tailing it \u2014 check 'docker logs <name>' / 'kubectl logs', then 'kubectl -n monitoring-host logs ds/alloy'.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1551,7 +1551,7 @@
         "type": "loki",
         "uid": "loki-homelab"
       },
-      "description": "Driven by the same Stack / Container variables as the graphs above \u2014 Promtail already relabels Docker metadata into `container` and `compose_project`, so the selection maps straight onto Loki labels. Promtail discovers containers via the Docker API, so a container with no Compose labels (a GHMS game server) has logs under `container` but no `compose_project` \u2014 pick it by name in the Container dropdown.\n\nAn empty panel here does NOT mean logs are missing. Most of these containers are quiet for hours at a time, and this panel only covers the dashboard's time range. Check the 'Lines in last 7d' tile to the left before concluding anything is broken.",
+      "description": "Driven by the same Stack / Container variables as the graphs above \u2014 Alloy already relabels Docker metadata into `container` and `compose_project`, so the selection maps straight onto Loki labels. Alloy discovers containers via the Docker API, so a container with no Compose labels (a GHMS game server) has logs under `container` but no `compose_project` \u2014 pick it by name in the Container dropdown.\n\nAn empty panel here does NOT mean logs are missing. Most of these containers are quiet for hours at a time, and this panel only covers the dashboard's time range. Check the 'Lines in last 7d' tile to the left before concluding anything is broken.",
       "gridPos": {
         "h": 11,
         "w": 20,

@@ -143,13 +143,14 @@ install commands and its caveats. The ones that bite from *this* side of the rep
   `monitoring/k8s/`). Grafana is at `192.168.1.243:3000` and Prometheus at `192.168.1.243:9091`.
   Apply with `kubectl apply --server-side -k monitoring/`: the dashboards ConfigMap is too big for
   client-side apply's annotation. The configs, rules and dashboards stay in the same files, shared.
-  Only `prometheus.yml` and Promtail's config have k8s twins (`monitoring/k8s/*-k8s.yml`). The Compose
+  Only `prometheus.yml` has a k8s twin (`monitoring/k8s/prometheus-k8s.yml`); the log shipper is
+  Grafana Alloy (`monitoring/alloy/config.alloy`), which replaced Promtail on 2026-12-07. The Compose
   stack is stopped and kept as a rollback.
 - **Two namespaces, split by privilege:** `monitoring` (non-root apps) and `monitoring-host`
-  (node-exporter, cAdvisor, Promtail: hostPath, hostNetwork, privileged). Keep host access out of `monitoring`.
+  (node-exporter, cAdvisor, Alloy: hostPath, hostNetwork, privileged). Keep host access out of `monitoring`.
 - **Pods look like Docker containers to the dashboards.** The `kubelet-cadvisor` job relabels pod
   metrics to `name=<namespace>-<container>`, compose project = namespace, compose service =
-  container. Promtail does the same for pod logs (`container`, `compose_project`, `compose_service`).
+  container. Alloy does the same for pod logs (`container`, `compose_project`, `compose_service`).
   Keep both mappings in sync, or panels silently lose pods.
 - **Synthetic alert test, k8s version** (use a NEW alertname each time):
   `kubectl -n monitoring exec deploy/prometheus -- wget -qO- --header='Content-Type: application/json' --post-data='[{"labels":{"alertname":"TestN","severity":"warning"}}]' http://alertmanager:9093/api/v2/alerts`,
@@ -157,7 +158,7 @@ install commands and its caveats. The ones that bite from *this* side of the rep
   and template are the Secret `monitoring/alertmanager-discord`. A missing key now stops the pod
   from starting, instead of failing silently at the first alert.
 - **Never stream data out through `docker run`'s stdout without `--log-driver none`.** Docker logs
-  stdout, and Promtail ships it: a tar of the GHMS worlds on 2026-12-04 put 3.6 GB of binary into
+  stdout, and the log shipper (Alloy, Promtail then) sends it to Loki: a tar of the GHMS worlds on 2026-12-04 put 3.6 GB of binary into
   Loki (expires 2026-12-11).
 - **Pods have an explicit memory budget** (~5.7 GiB allocatable, enforced by the kernel).
   `KubePodOOMKilled` names the right culprit, unlike `ContainerOOMKilled` on the Docker side, where

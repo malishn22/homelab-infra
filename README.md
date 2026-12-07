@@ -19,7 +19,7 @@ I’m using this project both as my real environment I rely on and as a playgrou
   of all of them comes back with the planned Kubernetes migration
 - **Monitoring:** Prometheus, Node Exporter, cAdvisor, Grafana (5 dashboards provisioned as code)
 - **Alerting:** Alertmanager → Discord, rules in git (Prometheus metrics + Loki logs)
-- **Logs:** Loki + Promtail (queried from Grafana)
+- **Logs:** Loki + Grafana Alloy (queried from Grafana)
 - **CI:** three self-hosted GitHub Actions runners — see `ci/README.md`
 - **Config Management Style:** env files + versioned configs
 

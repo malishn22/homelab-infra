@@ -86,40 +86,61 @@ spec:
   selector: {app: cadvisor}
   ports: [{name: http, port: 8080, targetPort: http}]
 ---
+# Grafana Alloy: ships Docker container logs and pod logs to Loki (config: ../alloy/config.alloy).
+# Replaced Promtail (EOL 2026-03) on 2026-12-07, with the same labels.
 apiVersion: apps/v1
 kind: DaemonSet
-metadata: {name: promtail, namespace: monitoring-host}
+metadata: {name: alloy, namespace: monitoring-host}
 spec:
-  selector: {matchLabels: {app: promtail}}
+  selector: {matchLabels: {app: alloy}}
   template:
-    metadata: {labels: {app: promtail}}
+    metadata: {labels: {app: alloy}}
     spec:
-      serviceAccountName: promtail
+      serviceAccountName: alloy
       containers:
-        - name: promtail
-          image: grafana/promtail@sha256:6cfa64ec432b24a912d640e2edb940eeae2666f61861a66c121d763dd7241381  # 3.6.8, same as Compose
-          args: ["-config.file=/etc/promtail/promtail.yml"]
+        - name: alloy
+          image: grafana/alloy@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189  # v1.22.0
+          args:
+            - run
+            - /etc/alloy/config.alloy
+            - --storage.path=/var/lib/alloy      # its own bookmarks (positions); on the host, below
+            - --server.http.listen-addr=0.0.0.0:12345
+            - --disable-reporting                 # no anonymous usage stats sent to Grafana Labs
           env:
-            # The kubernetes job keeps only pods whose __host__ equals this: its own node's.
+            # discovery.kubernetes keeps only pods on this node.
             - name: HOSTNAME
               valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
           # Root: the Docker socket is root:docker, and /var/log/pods is root-only.
           securityContext: {runAsUser: 0, readOnlyRootFilesystem: true}
-          ports: [{name: http, containerPort: 9080}]
+          ports: [{name: http, containerPort: 12345}]
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+            periodSeconds: 10
           resources:
-            requests: {cpu: 50m, memory: 64Mi}
-            limits: {memory: 256Mi}
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {memory: 384Mi}
           volumeMounts:
-            - {name: config, mountPath: /etc/promtail}
+            - {name: config, mountPath: /etc/alloy}
             - {name: docker-sock, mountPath: /var/run/docker.sock, readOnly: true}
             # /var/log/pods holds symlinks into CRI-O's own log files under /var/log/pods only,
             # so this one mount is enough.
             - {name: pod-logs, mountPath: /var/log/pods, readOnly: true}
-            # Read offsets per file; on the host so a restarted pod resumes instead of re-reading.
-            - {name: positions, mountPath: /positions}
+            # Read offsets per file, on the host, so a restarted pod resumes instead of re-reading.
+            - {name: data, mountPath: /var/lib/alloy}
+            # Promtail's old offsets, read once on Alloy's first start (legacy_positions_file).
+            - {name: promtail-positions, mountPath: /promtail-positions, readOnly: true}
       volumes:
         - name: config
-          configMap: {name: promtail-config}
+          configMap: {name: alloy-config}
         - {name: docker-sock, hostPath: {path: /var/run/docker.sock, type: Socket}}
         - {name: pod-logs, hostPath: {path: /var/log/pods}}
-        - {name: positions, hostPath: {path: /var/lib/k8s-data/promtail-positions, type: DirectoryOrCreate}}
+        - {name: data, hostPath: {path: /var/lib/k8s-data/alloy, type: DirectoryOrCreate}}
+        - {name: promtail-positions, hostPath: {path: /var/lib/k8s-data/promtail-positions, type: DirectoryOrCreate}}
+---
+# For Prometheus (job alloy): TargetDown fires if the log shipper dies.
+apiVersion: v1
+kind: Service
+metadata: {name: alloy, namespace: monitoring-host}
+spec:
+  selector: {app: alloy}
+  ports: [{name: http, port: 12345, targetPort: http}]

@@ -1,0 +1,124 @@
+// Grafana Alloy: ships logs to Loki. Replaced Promtail (EOL 2026-03) on 2026-12-07; started from
+// `alloy convert --source-format=promtail` on k8s/promtail-k8s.yml, then tidied.
+//
+// Two sources, same labels as before, so dashboards and Loki rules didn't notice the swap:
+//   docker      the remaining Docker containers (GHMS, game servers), over the Docker socket
+//   kubernetes  every pod's logs from /var/log/pods, written by CRI-O
+//   labels:     container = <namespace>-<container>, compose_project = <namespace>,
+//               compose_service = <container>  (Docker: from the Compose labels)
+//
+// How Alloy reads: discovery.* finds targets, discovery.relabel shapes labels, loki.source.*
+// tails, loki.process parses, loki.write pushes. Each block feeds the next by name.
+
+// Info level logs every component evaluation (~100 lines/min into Loki). Promtail ran at warn too.
+logging {
+  level = "warn"
+}
+
+// ---------- Docker containers ----------
+discovery.docker "docker" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "docker" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+}
+
+// No legacy bookmark import exists for Docker: with no bookmark this re-reads each container's
+// WHOLE log (~17k lines on the 2026-12-07 swap; a 15 s probe beforehand wrongly suggested it
+// starts at the end). Loki rejected all but the last hour as `too_far_behind`, and the counts for
+// a window before the swap were unchanged after it, so nothing showed up twice. After the first
+// start, Alloy's own bookmarks (--storage.path) make restarts resume, not re-read.
+loki.source.docker "docker" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.docker.targets
+  relabel_rules = discovery.relabel.docker.rules
+  forward_to    = [loki.write.default.receiver]
+}
+
+// ---------- Kubernetes pods ----------
+discovery.kubernetes "pods" {
+  role = "pod"
+
+  // Only this node's pods (one node today, but correct by construction).
+  selectors {
+    role  = "pod"
+    field = "spec.nodeName=" + sys.env("HOSTNAME")
+  }
+}
+
+discovery.relabel "pods" {
+  targets = discovery.kubernetes.pods.targets
+
+  rule {
+    source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_container_name"]
+    separator     = "-"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "compose_project"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "compose_service"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  // /var/log/pods/<namespace>_<pod>_<uid>/<container>/<restart>.log
+  rule {
+    source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_name", "__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+    separator     = "/"
+    regex         = "(.+)/(.+)/(.+)/(.+)"
+    target_label  = "__path__"
+    replacement   = "/var/log/pods/${1}_${2}_${3}/${4}/*.log"
+  }
+}
+
+loki.source.file "pods" {
+  targets    = discovery.relabel.pods.output
+  forward_to = [loki.process.pods.receiver]
+
+  // __path__ is a glob (*.log), so expand it.
+  file_match {
+    enabled = true
+  }
+  // Promtail's read offsets ("bookmarks"), imported once on first start: Alloy continues exactly
+  // where Promtail stopped. Promtail must be STOPPED first, or both ship every line.
+  legacy_positions_file = "/promtail-positions/positions.yaml"
+}
+
+// CRI-O writes "<time> <stream> <P|F> <line>": take the real timestamp, the stream, and join
+// partial lines.
+loki.process "pods" {
+  forward_to = [loki.write.default.receiver]
+
+  stage.cri { }
+}
+
+// ---------- Loki ----------
+loki.write "default" {
+  endpoint {
+    url = "http://loki.monitoring:3100/loki/api/v1/push"
+  }
+}

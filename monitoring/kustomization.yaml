@@ -53,6 +53,6 @@ configMapGenerator:
       - grafana/dashboards/host.json
       - grafana/dashboards/spotify-archiver.json
       - grafana/dashboards/system-ci.json
-  - name: promtail-config
+  - name: alloy-config
     namespace: monitoring-host
-    files: [promtail.yml=k8s/promtail-k8s.yml]
+    files: [alloy/config.alloy]

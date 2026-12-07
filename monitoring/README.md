@@ -20,17 +20,27 @@ kubectl -n monitoring get pods,svc; kubectl -n monitoring-host get pods
 
 - **Layout:** `kustomization.yaml` (here, so it can read the existing files) turns
   `prometheus/rules/`, `loki/`, `alertmanager/alertmanager.yml` and `grafana/` into ConfigMaps.
-  Workloads are in `k8s/`. `k8s/prometheus-k8s.yml` and `k8s/promtail-k8s.yml` are the cluster
-  versions of the two configs that had to change (targets, pod discovery).
+  Workloads are in `k8s/`. `k8s/prometheus-k8s.yml` is the cluster version of the Prometheus
+  config (targets). Logs are shipped by Grafana Alloy, configured in `alloy/config.alloy`.
 - **Namespaces:** `monitoring` (Prometheus, Loki, Grafana, Alertmanager, kube-state-metrics;
-  non-root) and `monitoring-host` (node-exporter, cAdvisor, Promtail: privileged host access).
+  non-root) and `monitoring-host` (node-exporter, cAdvisor, Alloy: privileged host access).
 - **Hand-made Secrets** (never committed):
   `kubectl -n monitoring create secret generic grafana-admin --from-env-file=<(grep -E '^GF_SECURITY_ADMIN_(USER|PASSWORD)=' .env)`
   and `kubectl -n monitoring create secret generic alertmanager-discord --from-file=discord_url=alertmanager/discord_url --from-file=discord.tmpl=alertmanager/templates/discord.tmpl`.
 - **What is scraped:** pods through the kubelet's cAdvisor (job `kubelet-cadvisor`, relabelled to
   Docker-style `name` and compose labels so the dashboards cover them), Docker containers through
   the standalone cAdvisor, GHMS on its host port `192.168.1.15:8000` until it moves. Pod logs come
-  from `/var/log/pods` via Promtail's `kubernetes` job, with the same label mapping.
+  from `/var/log/pods` and Docker logs over the socket, both via Alloy, with the same label mapping.
+- **Alloy replaced Promtail on 2026-12-07** (Promtail is EOL since 2026-03). The config started
+  from `alloy convert --source-format=promtail`. Its status page and metrics are on
+  `alloy.monitoring-host:12345` (scraped as job `alloy`, so `TargetDown` fires if logs stop).
+  - **Swap order matters:** stop the old shipper **before** starting the new one, or both send every line.
+  - Pod logs continued from Promtail's own offsets (`legacy_positions_file`), with no gap and no doubles.
+  - The Docker reader has no such import and re-read each container's whole log once. Loki rejected
+    all but the last hour as `too_far_behind` (17,106 lines), and counts for a window before the
+    swap were unchanged after it. A 15-second probe beforehand had wrongly suggested it starts at
+    the end: test long enough for discovery to actually run.
+  - Restarts now resume from Alloy's own offsets in `/var/lib/k8s-data/alloy`.
 - **Retention is unchanged** (Prometheus 15d / 2GB, Loki 168h), and the history was carried over:
   each volume was copied cold into its PVC, file counts compared.
 - **Prove alerting after any change** with the synthetic test in `../CLAUDE.md` (kubectl version).

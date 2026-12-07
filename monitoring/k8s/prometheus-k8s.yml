@@ -83,6 +83,12 @@ scrape_configs:
       - targets: ["kube-state-metrics:8080"]
         labels: {app: "kube_state_metrics"}
 
+  # The log shipper (Grafana Alloy). TargetDown here means logs have stopped reaching Loki.
+  - job_name: "alloy"
+    static_configs:
+      - targets: ["alloy.monitoring-host:12345"]
+        labels: {app: "alloy"}
+
   # The alerting path itself: TargetDown covers Alertmanager.
   - job_name: "alertmanager"
     static_configs:

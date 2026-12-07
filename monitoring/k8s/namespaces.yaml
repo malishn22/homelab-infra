@@ -1,7 +1,7 @@
 # Two namespaces, split by privilege:
 #   monitoring       Prometheus, Loki, Grafana, Alertmanager, kube-state-metrics. Ordinary
 #                    non-root apps; nothing here touches the host.
-#   monitoring-host  node-exporter, cAdvisor, Promtail. They read the host itself (/, /sys, the
+#   monitoring-host  node-exporter, cAdvisor, Alloy. They read the host itself (/, /sys, the
 #                    Docker socket, /var/log/pods) and need hostPath, hostNetwork or privileged.
 # Pod Security is per namespace, so fencing the three host agents into their own namespace keeps
 # "privileged" from leaking onto everything else.

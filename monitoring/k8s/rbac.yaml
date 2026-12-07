@@ -19,15 +19,15 @@ metadata: {name: monitoring-prometheus}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: monitoring-prometheus}
 subjects: [{kind: ServiceAccount, name: prometheus, namespace: monitoring}]
 ---
-# Promtail lists pods to learn which log files under /var/log/pods belong to which namespace,
+# Alloy lists pods to learn which log files under /var/log/pods belong to which namespace,
 # pod and container.
 apiVersion: v1
 kind: ServiceAccount
-metadata: {name: promtail, namespace: monitoring-host}
+metadata: {name: alloy, namespace: monitoring-host}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
-metadata: {name: monitoring-promtail}
+metadata: {name: monitoring-alloy}
 rules:
   - apiGroups: [""]
     resources: [pods]
@@ -35,6 +35,6 @@ rules:
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
-metadata: {name: monitoring-promtail}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: monitoring-promtail}
-subjects: [{kind: ServiceAccount, name: promtail, namespace: monitoring-host}]
+metadata: {name: monitoring-alloy}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: monitoring-alloy}
+subjects: [{kind: ServiceAccount, name: alloy, namespace: monitoring-host}]
