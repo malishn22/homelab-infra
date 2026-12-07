@@ -886,7 +886,7 @@
         "type": "prometheus",
         "uid": "prometheus-homelab"
       },
-      "description": "container_memory_working_set_bytes vs container_spec_memory_limit_bytes for every GHMS-managed game server. The limit line is only present on a container that was (re)created after the memory-limit label change deployed — an instance still on its old container shows usage with no limit until it is restarted.",
+      "description": "container_memory_working_set_bytes vs container_spec_memory_limit_bytes for every GHMS-managed game server. The limit line is only present on a container that was (re)created after the memory-limit label change deployed \u2014 an instance still on its old container shows usage with no limit until it is restarted. Since Phase 7 (2026-12-07) game servers are pods in ghms-servers: kubelet cAdvisor gives the usage per pod, kube_pod_labels (ghms.instance_id, allowlisted in kube-state-metrics) maps pod to instance, and ghms_instance_info gives the display name.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -983,15 +983,15 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "container_memory_working_set_bytes{container_label_ghms_managed=\"true\", container_label_ghms_instance_name=~\"$instance\"}",
-          "legendFormat": "{{container_label_ghms_instance_name}} - used",
+          "expr": "max by (pod) (container_memory_working_set_bytes{job=\"kubelet-cadvisor\", namespace=\"ghms-servers\", container=\"server\"}) * on (pod) group_left (instance_id) label_replace(kube_pod_labels{namespace=\"ghms-servers\"}, \"instance_id\", \"$1\", \"label_ghms_instance_id\", \"(.+)\") * on (instance_id) group_left (name) max by (instance_id, name) (ghms_instance_info{name=~\"$instance\"})",
+          "legendFormat": "{{name}} - used",
           "range": true,
           "refId": "A"
         },
         {
           "editorMode": "code",
-          "expr": "container_spec_memory_limit_bytes{container_label_ghms_managed=\"true\", container_label_ghms_instance_name=~\"$instance\"}",
-          "legendFormat": "{{container_label_ghms_instance_name}} - total",
+          "expr": "max by (pod) (container_spec_memory_limit_bytes{job=\"kubelet-cadvisor\", namespace=\"ghms-servers\", container=\"server\"}) * on (pod) group_left (instance_id) label_replace(kube_pod_labels{namespace=\"ghms-servers\"}, \"instance_id\", \"$1\", \"label_ghms_instance_id\", \"(.+)\") * on (instance_id) group_left (name) max by (instance_id, name) (ghms_instance_info{name=~\"$instance\"})",
+          "legendFormat": "{{name}} - total",
           "range": true,
           "refId": "B"
         }
@@ -1004,7 +1004,7 @@
         "type": "prometheus",
         "uid": "prometheus-homelab"
       },
-      "description": "No container_spec_cpu_quota exists for any game server today, so there is no limit line to plot alongside this — see infra/CLAUDE.md.",
+      "description": "No container_spec_cpu_quota exists for any game server today, so there is no limit line to plot alongside this \u2014 see infra/CLAUDE.md. Since Phase 7 (2026-12-07) game servers are pods in ghms-servers: kubelet cAdvisor gives the usage per pod, kube_pod_labels (ghms.instance_id, allowlisted in kube-state-metrics) maps pod to instance, and ghms_instance_info gives the display name.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1082,8 +1082,8 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "sum by (container_label_ghms_instance_name) (rate(container_cpu_usage_seconds_total{container_label_ghms_managed=\"true\", container_label_ghms_instance_name=~\"$instance\"}[5m]))",
-          "legendFormat": "{{container_label_ghms_instance_name}}",
+          "expr": "sum by (name) (sum by (pod) (rate(container_cpu_usage_seconds_total{job=\"kubelet-cadvisor\", namespace=\"ghms-servers\", container=\"server\"}[$__rate_interval])) * on (pod) group_left (instance_id) label_replace(kube_pod_labels{namespace=\"ghms-servers\"}, \"instance_id\", \"$1\", \"label_ghms_instance_id\", \"(.+)\") * on (instance_id) group_left (name) max by (instance_id, name) (ghms_instance_info{name=~\"$instance\"}))",
+          "legendFormat": "{{name}}",
           "range": true,
           "refId": "A"
         }
@@ -1111,7 +1111,7 @@
           "type": "prometheus",
           "uid": "prometheus-homelab"
         },
-        "definition": "label_values(container_spec_memory_limit_bytes{container_label_ghms_managed=\"true\"}, container_label_ghms_instance_name)",
+        "definition": "label_values(ghms_instance_info, name)",
         "hide": 0,
         "includeAll": true,
         "label": "Instance",
@@ -1120,7 +1120,7 @@
         "options": [],
         "query": {
           "qryType": 1,
-          "query": "label_values(container_spec_memory_limit_bytes{container_label_ghms_managed=\"true\"}, container_label_ghms_instance_name)",
+          "query": "label_values(ghms_instance_info, name)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 2,

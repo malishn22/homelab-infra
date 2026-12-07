@@ -25,11 +25,10 @@ scrape_configs:
       - targets: ["node-exporter.monitoring-host:9100"]
         labels: {app: "node_exporter"}
 
-  # GHMS stays on Docker until its own phase. It publishes 8000 on the host, so scrape it there:
-  # a pod can't resolve Docker container names.
+  # GHMS on Kubernetes since 2026-12-07 (Phase 7): its backend Service.
   - job_name: "ghms"
     static_configs:
-      - targets: ["192.168.1.15:8000"]
+      - targets: ["ghms-backend.ghms:8000"]
         labels: {app: "ghms_backend"}
 
   - job_name: "spotify-archiver"
@@ -72,6 +71,11 @@ scrape_configs:
         action: drop
       - source_labels: [namespace, container]
         separator: "-"
+        target_label: name
+      # GHMS game servers all name their container "server": use the pod name (mc-srv-..., the old
+      # Docker container name) so each server stays its own line. Same rule in alloy/config.alloy.
+      - source_labels: [namespace, pod]
+        regex: "ghms-servers;(.+)"
         target_label: name
       - source_labels: [namespace]
         target_label: container_label_com_docker_compose_project

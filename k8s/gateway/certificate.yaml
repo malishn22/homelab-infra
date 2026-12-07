@@ -16,6 +16,7 @@ spec:
     - prometheus.internal
     - spotify.internal
     - dns.internal
+    - ghms.internal
   # Apple devices reject a server certificate without the "server auth" usage, even from a trusted CA.
   usages: [digital signature, key encipherment, server auth]
   duration: 2160h               # 90 days

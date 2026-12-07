@@ -73,6 +73,14 @@ discovery.relabel "pods" {
     separator     = "-"
     target_label  = "container"
   }
+  // GHMS game servers all name their container "server": use the pod name (mc-srv-..., the old
+  // Docker container name) so each server keeps its own stream. Same rule in prometheus-k8s.yml.
+  rule {
+    source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_name"]
+    regex         = "ghms-servers;(.+)"
+    target_label  = "container"
+    replacement   = "${1}"
+  }
   rule {
     source_labels = ["__meta_kubernetes_namespace"]
     target_label  = "compose_project"

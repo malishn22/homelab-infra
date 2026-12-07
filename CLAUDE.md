@@ -178,6 +178,14 @@ install commands and its caveats. The ones that bite from *this* side of the rep
 - **spotify-archiver runs on Kubernetes** (apps repo, since 2026-12-04). Prometheus scrapes its
   backend as `backend.spotify-archiver:8000`; the nightly sync is a CronJob, and a failure
   fires `KubeJobFailed`.
+- **GHMS game servers are pods in `ghms-servers`** (since 2026-12-07). Every one's container is
+  named `server`, so the `kubelet-cadvisor` job and Alloy both set `name`/`container` to the **pod
+  name** there (`mc-srv-...`, the old Docker name); keep the two rules in sync. The GHMS dashboard's
+  per-server RAM/CPU joins pod → `kube_pod_labels` (`label_ghms_instance_id`, allowlisted in
+  `k8s/kube-state-metrics/values.yaml`) → `ghms_instance_info` for the display name; it collapses
+  `ghms_instance_info` with `max by (instance_id, name)` because its `status` label changes.
+  The standalone cAdvisor job now only sees the Docker leftovers (stopped rollback stacks, CI builds).
+- **metrics-server** (`k8s/metrics-server/`, kube-system) serves `kubectl top` and GHMS's live stats.
 - **`homelab-ca` (cert-manager) holds the home CA's private key** as a Secret. It is created by hand
   and never committed.
 - Nothing in `k8s/` is a secret: kubeadm generates its tokens at runtime, and the one bootstrap

@@ -19,3 +19,9 @@ resources:
     memory: 32Mi
   limits:
     memory: 128Mi
+
+# Publish GHMS's game-server pod labels as kube_pod_labels{label_ghms_instance_id=...}, so the GHMS
+# dashboard can join a pod's CPU/RAM to ghms_instance_info (the server's display name). Allowlisted
+# per key on purpose: every pod label would multiply series for nothing.
+metricLabelsAllowlist:
+  - pods=[ghms.instance_id,ghms.game]
