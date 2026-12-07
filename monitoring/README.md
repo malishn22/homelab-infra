@@ -382,7 +382,6 @@ stick:
 
 ## 📝 Notes
 
-- This stack is fully isolated from Linkding.
 - Prometheus scrapes everything via container DNS, not via host ports.
 - The Grafana datasource and dashboards are auto-provisioned from
   `grafana/provisioning/`. Edit dashboards in git (the JSON), not in the UI —

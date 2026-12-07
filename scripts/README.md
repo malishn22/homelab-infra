@@ -12,7 +12,7 @@
 | Part | How it's taken | Why that way |
 |---|---|---|
 | spotify Postgres | `pg_dumpall` inside `postgres-0` | Copying a live data directory gives a broken copy; a dump is consistent |
-| App PVCs (linkding, bgl, Grafana, Alertmanager, spotify token cache and exports) | copied; every SQLite file replaced by an online-backup copy (`sqlite-backup.py`) | `cp` of a live SQLite file can catch it mid-write, and in WAL mode the newest changes live in `-wal`, not the main file (bgl's `bot.db` was 3 weeks behind its WAL on 2026-12-07) |
+| App PVCs (bgl, Grafana, Alertmanager, spotify token cache and exports) | copied; every SQLite file replaced by an online-backup copy (`sqlite-backup.py`) | `cp` of a live SQLite file can catch it mid-write, and in WAL mode the newest changes live in `-wal`, not the main file (bgl's `bot.db` was 3 weeks behind its WAL on 2026-12-07) |
 | etcd snapshot | `etcdctl snapshot save` in the etcd static pod | Every cluster object: Deployments, PV bindings, Secrets |
 | Secrets as YAML | `kubectl get secrets -A -o yaml` | The hand-made ones aren't in git; readable without restoring etcd |
 | `/etc` | files | kubeadm config, `/etc/kubernetes/pki`, CRI-O, fstab, crypttab, systemd units |
@@ -75,16 +75,16 @@ rr restore latest --target /tmp/r --include /var/lib/homelab-backup/staging
 # everything is under /tmp/r/var/lib/homelab-backup/staging/{postgres,pvc,etcd,k8s}
 ```
 
-**SQLite app (linkding, bgl, Grafana).** Scale the app to 0, replace the files in its PVC directory,
+**SQLite app (bgl, Grafana).** Scale the app to 0, replace the files in its PVC directory,
 fix the owner, scale back up:
 
 ```bash
-kubectl -n linkding scale deploy/linkding --replicas=0
-D=$(ls -d /var/lib/k8s-data/*_linkding_linkding-data)
-sudo rm -f "$D"/db.sqlite3-wal "$D"/db.sqlite3-shm    # a stale WAL would be replayed over the restored file
-sudo cp /tmp/r/var/lib/homelab-backup/staging/pvc/linkding_linkding-data/db.sqlite3 "$D"/
-sudo chown 33:33 "$D"/db.sqlite3                      # the owner the app runs as: check ls -ln first
-kubectl -n linkding scale deploy/linkding --replicas=1
+kubectl -n bgl-discord-bot scale deploy/bgl-discord-bot --replicas=0
+D=$(ls -d /var/lib/k8s-data/*_bgl-discord-bot_bgl-data)
+sudo rm -f "$D"/bot.db-wal "$D"/bot.db-shm    # a stale WAL would be replayed over the restored file
+sudo cp /tmp/r/var/lib/homelab-backup/staging/pvc/bgl-discord-bot_bgl-data/bot.db "$D"/
+sudo chown 1000:1000 "$D"/bot.db                      # the owner the app runs as: check ls -ln first
+kubectl -n bgl-discord-bot scale deploy/bgl-discord-bot --replicas=1
 ```
 
 **spotify Postgres.** Into a fresh, empty database (a new PVC). One "role already exists" error is expected:

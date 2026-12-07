@@ -14,7 +14,7 @@ structure tree in `README.md` in sync when directories change.
   growth", "Remove Jellyfin stack and vhost". The body explains *why*, and specifically names
   any constraint that is invisible from the diff.
 - **A stack is done** when it has all four of: `docker-compose.yml`, `.env`, `.env.example`,
-  `README.md`. `linkding/README.md` is the model to copy — run steps, then a caveats section that
+  `README.md`. `apps/discord-bot/README.md` (apps repo) is the model to copy — run steps, then a caveats section that
   names the specific trap.
 - Every stack joins the **external** bridge network `homelab` (`external: true`). Compose must not
   create its own, or containers stop resolving each other by name.
@@ -163,9 +163,6 @@ install commands and its caveats. The ones that bite from *this* side of the rep
   `KubePodOOMKilled` names the right culprit, unlike `ContainerOOMKilled` on the Docker side, where
   nothing sets a limit. Prove the k8s alert path with a pod that has a 32 Mi limit and allocates
   200 MB. Done on 2026-12-04: firing + resolved both reached Discord.
-- **linkding runs on Kubernetes** (`linkding/k8s/`, since 2026-12-04) at `192.168.1.241:9090`;
-  its data is a PVC, not `linkding/data/`. That directory is the pre-migration copy, and its compose
-  file is a stopped rollback. Its logs reach Loki through Promtail's `kubernetes` job.
 - **spotify-archiver runs on Kubernetes** (apps repo, since 2026-12-04). Prometheus scrapes its
   backend as `backend.spotify-archiver:8000`; the nightly sync is a CronJob, and a failure
   fires `KubeJobFailed`.
@@ -188,7 +185,7 @@ touching those flags for exactly this reason.
 `/var` is a separate 46.6 G LVM volume (`vg0-var`) holding `/var/lib/docker`. It was 12 G and
 ~75 % full until mid-2026 — most of the conventions here are shaped by that earlier scarcity, and
 the placement rule still applies: named volumes and images land on `/var`; bind mounts to
-`/home/...` do not. That is why bind mounts like `linkding/data` live under `/home` instead of a
+`/home/...` do not. That is why bind mounts like the GHMS worlds live under `/home` instead of a
 named volume: their growth would otherwise fill `/var`. The VG has ~272 G unallocated, so growing
 `/var` is now a one-line `lvextend -r`, not a reshuffle.
 
@@ -201,7 +198,7 @@ on 2026-12-04.)
 
 ## Never commit
 
-Any `.env`, TLS keys/certs, `monitoring/alertmanager/discord_url`, `linkding/data/`, and
+Any `.env`, TLS keys/certs, `monitoring/alertmanager/discord_url`, and
 `scripts/docker-cleanup.log`. This repo is **public** — no hostnames, Discord IDs or anything
 identifying, not just credentials.
 

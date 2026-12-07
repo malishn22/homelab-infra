@@ -3,7 +3,7 @@
 A kubeadm cluster on the same host as the Docker Compose stacks, which keep running alongside it.
 Stacks move over one at a time (order and reasoning: the migration plan kept outside this repo).
 This directory holds the **cluster-wide** pieces; each app's own manifests live in a `k8s/` directory
-next to its stack (`linkding/k8s/` here, `apps/<app>/k8s/` in the apps repo).
+next to its stack (`monitoring/k8s/` here, `apps/<app>/k8s/` in the apps repo).
 
 | Piece | Version | Installed with |
 |---|---|---|
@@ -65,7 +65,7 @@ kubelet evicts pods. `KubePodEvicted`, `KubePodOOMKilled` and `KubeNodeMemoryPre
   Anyone who can read Secrets there can sign certificates the home devices trust: treat it like the
   key file itself.
 - **Browsers upgrade typed `http://` to `https://`** for addresses they haven't seen, which looks
-  exactly like a dead service. linkding at `.241:9090` hung in a browser while `curl` got 200, and its
+  exactly like a dead service. linkding (since removed) at `.241:9090` hung in a browser while `curl` got 200, and its
   access log showed no browser request at all. Type `http://` explicitly until the service has a
   name and HTTPS behind the Gateway.
 - **ingress-nginx was retired in March 2026**, which is why the front door is a Gateway API

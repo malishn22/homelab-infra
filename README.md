@@ -21,7 +21,6 @@ I’m using this project both as my real environment I rely on and as a playgrou
 - **Alerting:** Alertmanager → Discord, rules in git (Prometheus metrics + Loki logs)
 - **Logs:** Loki + Promtail (queried from Grafana)
 - **CI:** three self-hosted GitHub Actions runners — see `ci/README.md`
-- **Bookmark Manager:** Linkding
 - **Config Management Style:** env files + versioned configs
 
 ---
@@ -30,11 +29,6 @@ I’m using this project both as my real environment I rely on and as a playgrou
 
 ```text
 infra/
-├─ linkding/                   # Linkding bookmark manager — runs on Kubernetes (linkding/k8s/)
-│  ├─ .env.example             # Example env vars for Linkding
-│  ├─ docker-compose.yml       # Linkding container
-│  └─ README.md
-│
 ├─ monitoring/                 # Metrics + logs + alerting stack
 │  ├─ prometheus/              # Prometheus config
 │  │  └─ prometheus.yml

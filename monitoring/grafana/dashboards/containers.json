@@ -1481,7 +1481,7 @@
         "type": "loki",
         "uid": "loki-homelab"
       },
-      "description": "Total log lines Loki holds for the current selection, over a FIXED 7-day window that ignores the time picker. 7d is Loki's full retention (retention_period: 168h), so this is everything there is.\n\nRead it against the logs panel beside it:\n- logs empty, this tile shows a number -> the selection is simply QUIET. Widen the time range. linkding only logs when someone uses it, and some stacks are idle for days at a time.\n- logs empty, this tile shows 'none in 7 days' -> Loki has nothing. Either the container never writes to stdout, or Promtail is not tailing it \u2014 check 'docker logs <name>' and then 'docker logs promtail'.",
+      "description": "Total log lines Loki holds for the current selection, over a FIXED 7-day window that ignores the time picker. 7d is Loki's full retention (retention_period: 168h), so this is everything there is.\n\nRead it against the logs panel beside it:\n- logs empty, this tile shows a number -> the selection is simply QUIET. Widen the time range. a Discord bot only logs when someone uses it, and some stacks are idle for days at a time.\n- logs empty, this tile shows 'none in 7 days' -> Loki has nothing. Either the container never writes to stdout, or Promtail is not tailing it \u2014 check 'docker logs <name>' and then 'docker logs promtail'.",
       "fieldConfig": {
         "defaults": {
           "color": {
