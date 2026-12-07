@@ -1,64 +1,55 @@
 # Homelab Infra
 
-This repository contains the infrastructure configurations for my personal homelab.
+The infrastructure behind my homelab: a single-node Kubernetes cluster (kubeadm) on a mini PC
+at home, running 24/7.
 
-I’m using this project both as my real environment I rely on and as a playground to learn and practice DevOps concepts like **containerization**, **IAC** and **monitoring** 
+It's the environment I actually rely on, and the place I learn and practise DevOps: Kubernetes,
+infrastructure as code, monitoring and alerting.
 
-> 💡 Application code (web apps, APIs, etc.) lives in the repository below.
-> This repo is only for infrastructure, configs, and automation.
+> **Apps live in the companion repo.** This one is the platform they run on: cluster, networking,
+> monitoring, CI and backups.
 
 [![Apps Repo](https://img.shields.io/badge/Repo-homelab--apps-blue?style=for-the-badge)](https://github.com/malishn22/homelab-apps)
 
 ---
 
-## 🔧 Tech Stack
+## 🔧 Tech stack
 
-- **Host:** Beelink SER5 MAX Mini PC (Debian based, 24/7 server)
-- **Containerization:** Docker + Docker Compose
-- **Reverse Proxy:** none at the moment — services are reached on their own ports; a proxy in front
-  of all of them comes back with the planned Kubernetes migration
-- **Monitoring:** Prometheus, Node Exporter, cAdvisor, Grafana (5 dashboards provisioned as code)
-- **Alerting:** Alertmanager → Discord, rules in git (Prometheus metrics + Loki logs)
-- **Logs:** Loki + Grafana Alloy (queried from Grafana)
-- **CI:** three self-hosted GitHub Actions runners — see `ci/README.md`
-- **Config Management Style:** env files + versioned configs
+| Layer | What |
+|---|---|
+| **Host** | Debian 13 on bare metal, LUKS + LVM, TPM2 auto-unlock |
+| **Cluster** | kubeadm v1.37, CRI-O, Flannel, local-path storage |
+| **Networking** | MetalLB (LAN IPs), Traefik as the Gateway API front door, AdGuard Home as LAN DNS |
+| **TLS** | cert-manager with a home CA; every app gets `https://<name>.internal` |
+| **Monitoring** | Prometheus, Grafana (dashboards as code), kube-state-metrics, metrics-server, node-exporter |
+| **Logs** | Loki + Grafana Alloy |
+| **Alerting** | Alertmanager → Discord; Prometheus and Loki rules in git |
+| **CI** | Three self-hosted GitHub Actions runners building images to GHCR |
+| **Backups** | Scripted cluster-state and SQLite backups on systemd timers |
 
----
+## ⚙️ How it fits together
 
-## 🏗️ Repository Structure
+- **One front door.** AdGuard answers every `*.internal` name with the Gateway's IP; Traefik routes
+  by hostname and serves a certificate from the home CA. Adding an app is one HTTPRoute.
+- **Everything is declared in git.** Upstream manifests are pinned, Helm charts have values files,
+  and Grafana dashboards and alert rules are provisioned from this repo.
+- **Secrets never enter git.** They're created by hand on the host from gitignored files, and
+  every component ships an example.
+- **Alerts are tested, not trusted.** Delivery is checked end to end with a synthetic alert.
+
+## 🗂️ Repository structure
 
 ```text
 infra/
-├─ monitoring/                 # Metrics + logs + alerting stack
-│  ├─ prometheus/              # Prometheus config
-│  │  └─ prometheus.yml
-│  ├─ loki/                    # Loki log store config
-│  │  └─ loki-config.yml
-│  ├─ promtail/                # Log shipper config
-│  │  └─ promtail-config.yml
-│  ├─ grafana/                 # Provisioned datasources + dashboards (JSON in git)
-│  │  ├─ provisioning/         # Datasource + dashboard-provider YAML
-│  │  └─ dashboards/           # host, containers, system-ci, ghms, spotify-archiver
-│  ├─ .env.example             # Grafana admin vars
-│  ├─ docker-compose.yml       # Prometheus, Grafana, Node Exporter, cAdvisor, Loki, Promtail
-│  └─ README.md
-│
-├─ k8s/                        # Single-node kubeadm cluster: cluster-wide pieces
-│  ├─ kubeadm-config.yaml      # Cluster + kubelet settings (swap, memory budget)
-│  ├─ flannel/                 # Pod network (pinned upstream manifest)
-│  ├─ local-path/              # Default StorageClass: upstream + kustomize patches
-│  ├─ metallb/                 # LoadBalancer IPs on the LAN (pool + L2 config)
-│  ├─ gateway-api/             # Gateway API CRDs
-│  ├─ traefik/                 # Helm values: Gateway implementation, the front door
-│  ├─ kube-state-metrics/      # Helm values: cluster state → Prometheus
-│  └─ README.md
-│
-├─ scripts/                    # Host maintenance scripts
-│  └─ docker-cleanup.sh        # Weekly prune (systemd timer) so /var doesn't fill from CI churn
-│
-├─ ci/                         # Self-hosted GitHub Actions runners
-│  └─ README.md                # Inventory, systemd units, maintenance, security notes
-│
-├─ CLAUDE.md                   # Repo conventions and traps (for AI assistants and humans)
-└─ .gitignore
+├─ k8s/          # the cluster: kubeadm config, CNI, storage, MetalLB, Gateway, cert-manager, metrics
+├─ monitoring/   # Prometheus, Grafana, Loki, Alloy, Alertmanager (k8s/ manifests + rules + dashboards)
+├─ adguard/      # LAN DNS
+├─ ci/           # self-hosted runners
+└─ scripts/      # host maintenance and backups, with their systemd units
 ```
+
+## 📚 Docs
+
+Each directory has its own `README.md` with the details: [`k8s/`](k8s/README.md),
+[`monitoring/`](monitoring/README.md), [`adguard/`](adguard/README.md), [`ci/`](ci/README.md),
+[`scripts/`](scripts/README.md).
