@@ -1052,7 +1052,7 @@
         "type": "prometheus",
         "uid": "prometheus-homelab"
       },
-      "description": "How much data the host is moving, and which way. eno1 is the wired NIC and carries effectively all of it (it holds the default route at metric 100); tailscale0 is the VPN, worth watching because Tailscale Funnel exposes a public URL. Wifi (wlp3s0) is connected but excluded \u2014 it only ever carried broadcast noise. A large upload shows as eno1 tx; a docker pull shows as eno1 rx. Transmit is mirrored below the axis.\n\nHost NIC counters come from cAdvisor's root cgroup (id=\"/\"), not node-exporter. node-exporter runs on the homelab bridge, and /proc/net/dev is generated per network namespace \u2014 resolved from the reading process, not from the mount it was reached through. So despite --path.rootfs=/host it only sees its own veth: node_network_* on this host is Prometheus scrape traffic, not host traffic. See monitoring/README.md.",
+      "description": "How much data the host is moving, and which way. eno1 is the wired NIC and carries effectively all of it (it holds the default route). Wifi (wlp3s0) is connected but excluded: it only ever carried broadcast noise. A large upload shows as eno1 tx; an image pull shows as eno1 rx. Transmit is mirrored below the axis.\n\nCounters come from node-exporter, which runs with hostNetwork and so sees the host's own interfaces. (Under Docker it sat in its own network namespace and only saw its veth, which is why this panel used cAdvisor's root cgroup until 2026-12.)",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1146,15 +1146,15 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "rate(container_network_receive_bytes_total{job=\"cadvisor\", id=\"/\", interface=~\"eno1|tailscale0\"}[5m])",
-          "legendFormat": "{{interface}} rx",
+          "expr": "rate(node_network_receive_bytes_total{job=\"node\", device=\"eno1\"}[5m])",
+          "legendFormat": "{{device}} rx",
           "range": true,
           "refId": "A"
         },
         {
           "editorMode": "code",
-          "expr": "rate(container_network_transmit_bytes_total{job=\"cadvisor\", id=\"/\", interface=~\"eno1|tailscale0\"}[5m])",
-          "legendFormat": "{{interface}} tx",
+          "expr": "rate(node_network_transmit_bytes_total{job=\"node\", device=\"eno1\"}[5m])",
+          "legendFormat": "{{device}} tx",
           "range": true,
           "refId": "B"
         }

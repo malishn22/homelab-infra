@@ -83,6 +83,61 @@ scrape_configs:
       - targets: ["kube-state-metrics:8080"]
         labels: {app: "kube_state_metrics"}
 
+  # Cluster components, discovered as pods rather than through a Service: CoreDNS has two
+  # replicas (a Service would hand us a random one per scrape), and Traefik's Service doesn't
+  # expose its metrics port at all. Each job keeps only the container port with that name, and
+  # uses the pod name as instance, so TargetDown names the exact pod.
+  # Deliberately not scraped: MetalLB, apiserver, etcd, scheduler, controller-manager. The
+  # control plane's health shows up as KubeNodeNotReady and kubelet-cadvisor TargetDown; etcd
+  # and the scheduler only serve metrics on the host with client certs.
+  - job_name: "traefik"
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces: {names: [traefik]}
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_container_port_name]
+        regex: metrics
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: instance
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - target_label: app
+        replacement: traefik
+
+  - job_name: "coredns"
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces: {names: [kube-system]}
+        selectors: [{role: pod, label: "k8s-app=kube-dns"}]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_container_port_name]
+        regex: metrics
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: instance
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - target_label: app
+        replacement: coredns
+
+  # Only the controller has certificate metrics; the webhook and cainjector are left out.
+  - job_name: "cert-manager"
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces: {names: [cert-manager]}
+        selectors: [{role: pod, label: "app.kubernetes.io/component=controller"}]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_container_port_name]
+        regex: http-metrics
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: instance
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - target_label: app
+        replacement: cert_manager
+
   # The log shipper (Grafana Alloy). TargetDown here means logs have stopped reaching Loki.
   - job_name: "alloy"
     static_configs:

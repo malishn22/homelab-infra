@@ -19,8 +19,9 @@ groups:
           summary: 'Prometheus cannot scrape {{ $labels.job }} ({{ $labels.instance }})'
           description: >-
             Scraping has failed for 5 minutes. Every dashboard panel fed by this job is now
-            stale: an empty graph means blind, not calm. Check `docker ps` for the exporter
-            and `docker logs {{ $labels.instance }}`. If the job is cadvisor, the Containers
+            stale: an empty graph means blind, not calm. Most targets are pods: find them with
+            `kubectl get pods -A | grep -v Running` and read `kubectl -n <ns> logs <pod>`
+            (only ghms is still Docker: `docker ps`). If the job is cadvisor, the Containers
             and System Services dashboards are both affected; if node, Host Machine is.
 
   - name: containers
@@ -92,6 +93,38 @@ groups:
             Re-run a CronJob by hand with
             `kubectl -n {{ $labels.namespace }} create job --from=cronjob/<name> <name>-manual`.
             Delete the failed Job once handled to resolve this alert.
+
+      # The quiet twin of KubeJobFailed: the CronJob never started a Job at all (suspended,
+      # controller down, box off past startingDeadlineSeconds), so nothing failed to alert on.
+      # 26 h = one missed nightly run plus slack. Only covers daily CronJobs - fine while
+      # spotify-sync is the only one.
+      - alert: KubeCronJobMissed
+        expr: time() - kube_cronjob_status_last_successful_time > 26 * 3600
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} has not succeeded in {{ $value | humanizeDuration }}'
+          description: >-
+            Check it isn't suspended and when it last ran:
+            `kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}`.
+            Run it by hand with
+            `kubectl -n {{ $labels.namespace }} create job --from=cronjob/{{ $labels.cronjob }} {{ $labels.cronjob }}-manual`.
+
+      # The kubelet stopped reporting healthy (crashed, CRI-O down, disk/PID pressure). Pods keep
+      # running for a while, which is why Prometheus can still send this. A whole-box death can't
+      # alert from the box itself; HostRebooted reports the return instead.
+      - alert: KubeNodeNotReady
+        expr: kube_node_status_condition{condition="Ready", status="true"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Node {{ $labels.node }} is NotReady'
+          description: >-
+            Nothing new will be scheduled and pods may be evicted. Check
+            `kubectl describe node {{ $labels.node }}` (Conditions), then
+            `systemctl status kubelet crio` and `journalctl -u kubelet -n 100`.
 
       # AdGuard is the LAN's DNS: when it's down, every device that uses it loses names (and so
       # the internet). The host itself doesn't use it, so the cluster can always recover.
@@ -211,6 +244,36 @@ groups:
             excluded — this is real pressure. With no container memory limits set, sustained
             time here ends in an OOM kill of something arbitrary. Check the Containers
             dashboard for which container is growing.
+
+  # cert-manager's own metrics (job cert-manager). The *.internal certificate lives 90 days and
+  # renews 30 days before expiry, so under 21 days left means renewal has been failing for over a
+  # week. The home CA itself (homelab-ca, expires 2028-03) is a hand-made Secret, not a
+  # Certificate, so nothing here watches it - that one is a calendar item in K8S-TODO.md.
+  - name: certificates
+    rules:
+      - alert: CertificateExpiringSoon
+        expr: certmanager_certificate_expiration_timestamp_seconds - time() < 21 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in {{ $value | humanizeDuration }}'
+          description: >-
+            Renewal should have happened at 30 days. See why it didn't:
+            `kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}` and
+            `kubectl -n cert-manager logs deploy/cert-manager --tail 100`. When it expires, every
+            .internal page shows a certificate error.
+
+      - alert: CertificateNotReady
+        expr: certmanager_certificate_ready_status{condition="True"} == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Certificate {{ $labels.namespace }}/{{ $labels.name }} is not Ready'
+          description: >-
+            cert-manager can't issue or renew it (issuer {{ $labels.issuer_name }}). Read the
+            events: `kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}`.
 
   # The nightly restic backup (scripts/k8s-backup.sh). It writes its result to node-exporter's
   # textfile collector, so a failure and a run that never happened both become visible.
