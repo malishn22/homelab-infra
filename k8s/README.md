@@ -70,3 +70,27 @@ kubelet evicts pods. `KubePodEvicted`, `KubePodOOMKilled` and `KubeNodeMemoryPre
   name and HTTPS behind the Gateway.
 - **ingress-nginx was retired in March 2026**, which is why the front door is a Gateway API
   implementation, not an Ingress controller.
+
+## Renewing the home CA
+
+"Homelab Local CA" (Secret `cert-manager/homelab-ca`) expires **2028-03-14**. The alert
+`HomeCAExpiringSoon` fires 60 days before. Every `.internal` certificate is signed by it, and
+cert-manager never signs past the CA's own expiry, so all of them stop working on that day.
+
+1. Make the new CA on the box, from the off-repo key backup (`ca.key`, also kept off-box). Ten
+   years, and limited to `.internal` names, so a leaked key can't impersonate real websites:
+   ```bash
+   openssl req -x509 -new -key ca.key -sha256 -days 3650 -subj "/CN=Homelab Local CA" \
+     -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+     -addext "nameConstraints=critical,permitted;DNS:.internal" -out ca-new.crt
+   ```
+   (A fresh key, `openssl genrsa -out ca.key 4096`, is fine too: the devices are re-trusted either way.)
+2. Replace the Secret. The old copy goes away, so back up both files off-box first:
+   ```bash
+   kubectl -n cert-manager create secret tls homelab-ca --cert=ca-new.crt --key=ca.key \
+     --dry-run=client -o yaml | kubectl apply -f -
+   ```
+3. Re-issue the certificates: `kubectl -n traefik delete secret internal-tls`. cert-manager signs a
+   new one within seconds (`kubectl -n traefik get certificate`).
+4. Re-trust `ca-new.crt` on every device that has the old one, and restart the browsers.
+5. Put the new expiry date into `HomeCAExpiringSoon` (`monitoring/prometheus/rules/homelab.yml`).

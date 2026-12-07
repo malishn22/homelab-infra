@@ -4,6 +4,7 @@
 #   kubectl -n cert-manager create secret tls homelab-ca \
 #     --cert=~/homelab/backups/nginx-2026-12-04/certs/ca/ca.crt \
 #     --key=~/homelab/backups/nginx-2026-12-04/certs/ca/ca.key
+# Renewal (before 2028-03-14): ../README.md, "Renewing the home CA".
 # Ask for a cert from any namespace with a Certificate whose issuerRef is
 # {kind: ClusterIssuer, name: homelab-ca}.
 apiVersion: cert-manager.io/v1

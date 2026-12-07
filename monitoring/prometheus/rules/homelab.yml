@@ -275,6 +275,23 @@ groups:
             cert-manager can't issue or renew it (issuer {{ $labels.issuer_name }}). Read the
             events: `kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}`.
 
+      # The home CA itself was made by hand (openssl), so no metric knows its expiry: the date is
+      # written here. 1836647555 = 2028-03-14 11:52:35 UTC, the CA's notAfter
+      # (`openssl x509 -noout -enddate`). After renewing the CA, put the new date here.
+      # Without this, the first warning would be CertificateExpiringSoon 21 days before, because
+      # cert-manager caps every certificate it signs at the CA's own expiry.
+      - alert: HomeCAExpiringSoon
+        expr: 1836647555 - vector(time()) < 60 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The home CA expires in {{ $value | humanizeDuration }}'
+          description: >-
+            Every .internal certificate stops working when "Homelab Local CA" expires. Renew it
+            and re-trust it on every device: runbook in infra/k8s/README.md ("Renewing the home
+            CA"), then update the date in this rule.
+
   # The nightly restic backup (scripts/k8s-backup.sh). It writes its result to node-exporter's
   # textfile collector, so a failure and a run that never happened both become visible.
   - name: backups
