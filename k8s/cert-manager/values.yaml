@@ -9,14 +9,15 @@ crds:
   keep: true
 
 # Small footprint: three single-replica deployments (controller, webhook, cainjector).
+# Requests from the peaks measured 12-04..12-07 (controller 113, webhook 65, cainjector 60 MiB).
 resources:
-  requests: {cpu: 10m, memory: 48Mi}
+  requests: {cpu: 10m, memory: 96Mi}
   limits: {memory: 256Mi}
 webhook:
   resources:
-    requests: {cpu: 10m, memory: 24Mi}
+    requests: {cpu: 10m, memory: 48Mi}
     limits: {memory: 128Mi}
 cainjector:
   resources:
-    requests: {cpu: 10m, memory: 48Mi}
+    requests: {cpu: 10m, memory: 64Mi}
     limits: {memory: 256Mi}

@@ -40,7 +40,7 @@ spec:
             periodSeconds: 10
             failureThreshold: 30
           resources:
-            requests: {cpu: 100m, memory: 512Mi}   # ~710 MiB in Docker
+            requests: {cpu: 100m, memory: 640Mi}   # peak 1.4 GiB on 12-04, while ingesting a 4 GB junk stream
             limits: {memory: 2Gi}
           volumeMounts:
             - {name: data, mountPath: /loki}

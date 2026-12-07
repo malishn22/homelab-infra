@@ -170,8 +170,9 @@ install commands and its caveats. The ones that bite from *this* side of the rep
   from starting, instead of failing silently at the first alert.
 - **Never stream data out through `docker run`'s stdout without `--log-driver none`.** Docker logs
   stdout, and the log shipper (Alloy, Promtail then) sends it to Loki: a tar of the GHMS worlds on 2026-12-04 put 3.6 GB of binary into
-  Loki (expires 2026-12-11).
-- **Pods have an explicit memory budget** (~5.7 GiB allocatable, enforced by the kernel).
+  Loki (removed through Loki's delete API on 2026-12-07).
+- **Pods have an explicit memory budget** (~22.7 GiB allocatable since GHMS moved; requests reviewed
+  against measured peaks on 2026-12-07).
   `KubePodOOMKilled` names the right culprit, unlike `ContainerOOMKilled` on the Docker side, where
   nothing sets a limit. Prove the k8s alert path with a pod that has a 32 Mi limit and allocates
   200 MB. Done on 2026-12-04: firing + resolved both reached Discord.

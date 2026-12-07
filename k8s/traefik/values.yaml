@@ -35,10 +35,10 @@ service:
     # Always the first address of the MetalLB pool, so the front door never moves.
     metallb.io/loadBalancerIPs: 192.168.1.240
 
-# Explicit budget: pods share ~5.7 GiB on this box (see kubeadm-config.yaml).
+# Explicit budget (allocatable memory: see kubeadm-config.yaml). Peak ~175 MiB on 12-04..12-07.
 resources:
   requests:
     cpu: 50m
-    memory: 64Mi
+    memory: 128Mi
   limits:
-    memory: 256Mi
+    memory: 384Mi

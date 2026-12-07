@@ -45,7 +45,7 @@ spec:
             periodSeconds: 10
             failureThreshold: 30
           resources:
-            requests: {cpu: 50m, memory: 128Mi}   # ~115 MiB in Docker
+            requests: {cpu: 50m, memory: 192Mi}   # peak ~320 MiB on k8s (12-04..12-07)
             limits: {memory: 512Mi}
           volumeMounts:
             - {name: data, mountPath: /var/lib/grafana}

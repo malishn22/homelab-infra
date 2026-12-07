@@ -74,7 +74,7 @@ spec:
             periodSeconds: 20
             failureThreshold: 3
           resources:
-            requests: {cpu: 20m, memory: 64Mi}
+            requests: {cpu: 20m, memory: 96Mi}   # peak ~90 MiB
             limits: {memory: 256Mi}
           securityContext:
             allowPrivilegeEscalation: false
