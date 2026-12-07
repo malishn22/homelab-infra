@@ -197,3 +197,33 @@ groups:
             excluded — this is real pressure. With no container memory limits set, sustained
             time here ends in an OOM kill of something arbitrary. Check the Containers
             dashboard for which container is growing.
+
+  # The nightly restic backup (scripts/k8s-backup.sh). It writes its result to node-exporter's
+  # textfile collector, so a failure and a run that never happened both become visible.
+  - name: backups
+    rules:
+      - alert: HomelabBackupFailed
+        expr: homelab_backup_last_run_success{job="node"} == 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'The nightly backup failed'
+          description: >-
+            Read why with `journalctl -u k8s-backup -n 100`. Re-run it with
+            `sudo systemctl start k8s-backup` once fixed; this resolves on the next success.
+
+      # Catches what the alert above can't: the timer never fired (disabled, box off at 03:30
+      # and Persistent didn't catch up, script deleted). 26 h = one missed night plus slack.
+      - alert: HomelabBackupStale
+        expr: >-
+          time() - homelab_backup_last_success_timestamp_seconds{job="node"} > 26 * 3600
+          or absent(homelab_backup_last_success_timestamp_seconds{job="node"})
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: 'No successful backup in over 26 hours'
+          description: >-
+            Check the timer with `systemctl list-timers k8s-backup.timer` and the last run
+            with `journalctl -u k8s-backup -n 50`.

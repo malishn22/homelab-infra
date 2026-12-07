@@ -1,0 +1,12 @@
+[Unit]
+Description=Nightly backup of the Kubernetes cluster's data into the local restic repository
+# The PVs and the repository must be mounted; kubelet must be up for kubectl exec.
+RequiresMountsFor=/var/lib/k8s-data /home
+After=kubelet.service crio.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/mali/homelab/infra/scripts/k8s-backup.sh
+# Logs go to the journal: journalctl -u k8s-backup
+Nice=10
+IOSchedulingClass=idle

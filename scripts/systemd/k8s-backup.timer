@@ -1,0 +1,11 @@
+[Unit]
+Description=Run k8s-backup every night at 03:30
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+# A run missed while the box was off happens at the next boot.
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target

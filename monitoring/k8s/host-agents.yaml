@@ -19,7 +19,8 @@ spec:
       containers:
         - name: node-exporter
           image: prom/node-exporter@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3  # same as Compose
-          args: ["--path.rootfs=/host"]
+          # textfile: *.prom files written by host jobs (scripts/k8s-backup.sh) become metrics.
+          args: ["--path.rootfs=/host", "--collector.textfile.directory=/host/var/lib/node_exporter/textfile"]
           ports: [{name: metrics, containerPort: 9100}]
           securityContext:
             allowPrivilegeEscalation: false
