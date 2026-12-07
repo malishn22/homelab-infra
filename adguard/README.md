@@ -59,6 +59,16 @@ read -rsp 'AdGuard admin password: ' P && echo && H=$(printf '%s' "$P" | docker 
 
 ## Traps
 
+- **A device can skip AdGuard even with the right DNS setting.** Symptom: `NXDOMAIN` /
+  `ERR_NAME_NOT_RESOLVED` for `*.internal` while `nslookup grafana.internal 192.168.1.244` works.
+  Found in the 2026-12-07 canary:
+  - **A local DNS tool on Windows** (dnscrypt-proxy from SplitWire-Turkey). `nslookup` shows
+    `Server: 127.0.0.1`. The ISP only blocks Discord by DNS, so AdGuard replaces it: uninstall it.
+  - **Android Private DNS set to a provider hostname** (dns.google and similar) sends every lookup
+    there. *Automatic* or *Off* works: Automatic tries encrypted DNS to `.244`, then falls back to plain.
+  - **Chrome "Use secure DNS" set to a named provider** does the same inside the browser.
+  - These devices still browse fine; they just don't see `.internal` names. AdGuard's **Query Log**
+    shows whether a device's IP is asking at all.
 - **`Operation not permitted` at start:** the image's binary carries the file capability
   `cap_net_bind_service=eip`. With `capabilities.drop: [ALL]` the kernel refuses to even execute
   it. The fix is `add: [NET_BIND_SERVICE]` (allowed by `restricted` Pod Security), even though on
