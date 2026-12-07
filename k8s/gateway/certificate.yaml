@@ -1,0 +1,26 @@
+# The Gateway's HTTPS certificate ("ID card") for every *.internal name, signed by the home CA
+# (ClusterIssuer homelab-ca). cert-manager renews it by itself 30 days before it expires.
+#
+# Explicit names, not *.internal: browsers refuse a wildcard directly under a one-label ending.
+# A new app = add its name here and to an HTTPRoute; cert-manager re-issues within seconds.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: internal-tls
+  namespace: traefik            # same namespace as the Gateway that uses the Secret
+spec:
+  secretName: internal-tls
+  issuerRef: {kind: ClusterIssuer, name: homelab-ca}
+  dnsNames:
+    - grafana.internal
+    - prometheus.internal
+    - spotify.internal
+    - dns.internal
+  # Apple devices reject a server certificate without the "server auth" usage, even from a trusted CA.
+  usages: [digital signature, key encipherment, server auth]
+  duration: 2160h               # 90 days
+  renewBefore: 720h             # renew at 60 days
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always      # a fresh key on every renewal

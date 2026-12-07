@@ -1,0 +1,14 @@
+# Everything that arrives on plain http (:80) is sent to https with a 301. Apps attach their own
+# HTTPRoutes to the `websecure` listener only, so this is the one route on `web`.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: http-to-https
+  namespace: traefik
+spec:
+  parentRefs:
+    - {name: traefik-gateway, sectionName: web}
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect: {scheme: https, statusCode: 301}

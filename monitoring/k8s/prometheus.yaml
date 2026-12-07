@@ -36,6 +36,8 @@ spec:
             - --storage.tsdb.retention.size=2GB
             # POST /-/reload re-reads config and rules (no restart, no WAL replay).
             - --web.enable-lifecycle
+            # The address people use (through the Gateway): alert "Source" links point here.
+            - --web.external-url=https://prometheus.internal/
           ports: [{name: http, containerPort: 9090}]
           securityContext:
             allowPrivilegeEscalation: false

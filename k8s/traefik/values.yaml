@@ -19,7 +19,16 @@ gateway:
       # Apps live in their own namespaces; let their HTTPRoutes attach to this shared Gateway.
       namespacePolicy:
         from: All
-    # websecure (HTTPS on :443) is added once a TLS certificate Secret exists.
+    # HTTPS on :443 (Service) -> :8443 (pod), using the *.internal certificate from cert-manager
+    # (../gateway/certificate.yaml). Apps attach HTTPRoutes here with sectionName: websecure;
+    # `web` only redirects to https (../gateway/http-redirect.yaml).
+    websecure:
+      port: 8443
+      protocol: HTTPS
+      certificateRefs:
+        - name: internal-tls
+      namespacePolicy:
+        from: All
 
 service:
   annotations:

@@ -18,6 +18,7 @@ resources:
   - k8s/alertmanager.yaml
   - k8s/grafana.yaml
   - k8s/host-agents.yaml
+  - k8s/httproutes.yaml
 
 # Generated ConfigMaps get a content hash in their name (prometheus-config-7h2k9...). Editing a
 # file changes the name, which changes the pod template, which rolls the pod. No stale-config
