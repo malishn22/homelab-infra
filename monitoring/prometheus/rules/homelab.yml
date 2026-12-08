@@ -96,15 +96,30 @@ groups:
 
       # The quiet twin of KubeJobFailed: the CronJob never started a Job at all (suspended,
       # controller down, box off past startingDeadlineSeconds), so nothing failed to alert on.
-      # 26 h = one missed nightly run plus slack. Only covers daily CronJobs - fine while
-      # spotify-sync is the only one.
+      # 26 h = one missed nightly run plus slack. Daily CronJobs only: weekly ones are listed in
+      # the matcher below and get KubeWeeklyCronJobMissed instead, or this fires every week.
       - alert: KubeCronJobMissed
-        expr: time() - kube_cronjob_status_last_successful_time > 26 * 3600
+        expr: time() - kube_cronjob_status_last_successful_time{cronjob!~"spotify-feeds"} > 26 * 3600
         for: 30m
         labels:
           severity: warning
         annotations:
           summary: 'CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} has not succeeded in {{ $value | humanizeDuration }}'
+          description: >-
+            Check it isn't suspended and when it last ran:
+            `kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}`.
+            Run it by hand with
+            `kubectl -n {{ $labels.namespace }} create job --from=cronjob/{{ $labels.cronjob }} {{ $labels.cronjob }}-manual`.
+
+      # KubeCronJobMissed for weekly CronJobs: 8 days = one missed weekly run plus a day of slack.
+      # Keep this matcher and the exclusion above in step.
+      - alert: KubeWeeklyCronJobMissed
+        expr: time() - kube_cronjob_status_last_successful_time{cronjob=~"spotify-feeds"} > 8 * 24 * 3600
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Weekly CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} has not succeeded in {{ $value | humanizeDuration }}'
           description: >-
             Check it isn't suspended and when it last ran:
             `kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}`.
