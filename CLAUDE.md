@@ -186,6 +186,11 @@ install commands and its caveats. The ones that bite from *this* side of the rep
   `k8s/kube-state-metrics/values.yaml`) → `ghms_instance_info` for the display name; it collapses
   `ghms_instance_info` with `max by (instance_id, name)` because its `status` label changes.
   The standalone cAdvisor job now only sees the Docker leftovers (stopped rollback stacks, CI builds).
+- **Homepage** (`homepage/`, since 2026-12-08) is the start page at `https://home.internal`. Tiles
+  are hand-written in `homepage/config/services.yaml`; a new app needs a tile there as well as its
+  HTTPRoute and certificate name. Pod-status dots need an explicit `podSelector: app=<x>` (our
+  label), or the tile shows "not found". No number-row widgets (uneven tile heights); a widget login
+  would go in the optional Secret `homepage/homepage-secrets`.
 - **metrics-server** (`k8s/metrics-server/`, kube-system) serves `kubectl top` and GHMS's live stats.
 - **`homelab-ca` (cert-manager) holds the home CA's private key** as a Secret. It is created by hand
   and never committed.

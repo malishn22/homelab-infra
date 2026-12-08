@@ -1,0 +1,23 @@
+# At the stack root because the config files live here, and kustomize reads nothing above its
+# own directory. Apply: kubectl apply --server-side -k infra/homepage/
+#
+# The generator appends a content hash to the ConfigMap's name, so editing any file in config/
+# and re-applying rolls the pod. That matters here: each file is a subPath mount, and a subPath
+# mount never sees ConfigMap edits on its own.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - k8s/homepage.yaml
+configMapGenerator:
+  - name: homepage-config
+    namespace: homepage
+    files:
+      - config/settings.yaml
+      - config/services.yaml
+      - config/widgets.yaml
+      - config/bookmarks.yaml
+      - config/kubernetes.yaml
+      - config/docker.yaml
+      - config/proxmox.yaml
+      - config/custom.css
+      - config/custom.js

@@ -1,0 +1,15 @@
+# https://gethomepage.dev/configs/settings/
+title: mali-debian
+theme: dark
+color: slate
+headerStyle: clean
+hideVersion: true
+# Tiles side by side get the same height, so cards with a widget row don't leave ragged edges.
+useEqualHeights: true
+# Each group is a column (Homepage's default style), tiles stacked inside it. Listed here only to
+# fix the left-to-right order.
+layout:
+  Apps:
+  Monitoring:
+  Network:
+  Bots:

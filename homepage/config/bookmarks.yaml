@@ -1,0 +1,7 @@
+- Repos:
+    - homelab-infra:
+        - icon: github.png
+          href: https://github.com/malishn22/homelab-infra
+    - homelab-apps:
+        - icon: github.png
+          href: https://github.com/malishn22/homelab-apps

@@ -1,0 +1,62 @@
+# One tile per service. Written by hand rather than auto-discovered from HTTPRoutes: one file to
+# read, covers both repos, and includes things with no web page (the bots).
+#
+# `namespace` + `podSelector` give each tile a pod-status dot. Our pods carry a plain `app=`
+# label; Homepage's default selector is app.kubernetes.io/name, which would match nothing.
+# No widgets (number rows) on purpose: they made tiles uneven heights. If one is added back, use
+# the in-cluster Service URL and put any login in the Secret — see ../README.md.
+
+- Apps:
+    - GHMS:
+        icon: mdi-minecraft
+        href: https://ghms.internal
+        description: Game servers
+        namespace: ghms
+        app: ghms
+        podSelector: app in (ghms-backend, ghms-frontend)
+    - Spotify Archiver:
+        icon: spotify.png
+        href: https://spotify.internal
+        description: Listening history
+        namespace: spotify-archiver
+        app: spotify-archiver
+        podSelector: app in (frontend, backend, postgres)
+
+- Monitoring:
+    - Grafana:
+        icon: grafana.png
+        href: https://grafana.internal
+        description: Dashboards
+        namespace: monitoring
+        app: grafana
+        podSelector: app=grafana
+    - Prometheus:
+        icon: prometheus.png
+        href: https://prometheus.internal
+        description: Metrics & alert rules
+        namespace: monitoring
+        app: prometheus
+        podSelector: app=prometheus
+
+- Network:
+    - AdGuard Home:
+        icon: adguard-home.png
+        href: https://dns.internal
+        description: LAN DNS · 192.168.1.244
+        namespace: adguard
+        app: adguard
+        podSelector: app=adguard
+
+- Bots:
+    - Music bot:
+        icon: discord.png
+        description: Discord music bot
+        namespace: discord-bot
+        app: discord-bot
+        podSelector: app=discord-bot
+    - BGL bot:
+        icon: discord.png
+        description: BGL Discord bot
+        namespace: bgl-discord-bot
+        app: bgl-discord-bot
+        podSelector: app=bgl-discord-bot

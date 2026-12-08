@@ -1,0 +1,1 @@
+# Unused: no Proxmox. Present so Homepage does not try to create it (config dir is read-only).

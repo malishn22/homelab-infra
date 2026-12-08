@@ -1,0 +1,22 @@
+# The strip across the top. The kubernetes widget reads node CPU/RAM from metrics-server.
+- kubernetes:
+    cluster:
+      show: true
+      cpu: true
+      memory: true
+      showLabel: true
+      label: cluster
+    nodes:
+      show: true
+      cpu: true
+      memory: true
+      showLabel: true
+- datetime:
+    text_size: md
+    format:
+      timeStyle: short
+      dateStyle: short
+      hourCycle: h23
+- search:
+    provider: duckduckgo
+    target: _blank

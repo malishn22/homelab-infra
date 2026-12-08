@@ -1,0 +1,2 @@
+# Talk to the API server with the pod's own ServiceAccount (read-only ClusterRole in k8s/).
+mode: cluster

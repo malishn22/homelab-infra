@@ -1,0 +1,119 @@
+# Homepage (gethomepage.dev): the start page at home.internal — a tile per service, with pod
+# status and a few live numbers. See ../README.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: homepage
+  labels:
+    # Non-root, unprivileged port, no host access: the strictest level fits.
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: homepage, namespace: homepage}
+---
+# Read-only view of the cluster: pod status on each tile, node CPU/RAM in the top bar
+# (metrics.k8s.io is served by metrics-server). No write verbs, and no Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: homepage}
+rules:
+  - apiGroups: [""]
+    resources: [namespaces, pods, nodes]
+    verbs: [get, list]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list]
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [httproutes, gateways]
+    verbs: [get, list]
+  - apiGroups: [metrics.k8s.io]
+    resources: [nodes, pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: homepage}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: homepage}
+subjects:
+  - {kind: ServiceAccount, name: homepage, namespace: homepage}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: homepage, namespace: homepage}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: homepage}}
+  template:
+    metadata: {labels: {app: homepage}}
+    spec:
+      serviceAccountName: homepage
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: homepage
+          image: ghcr.io/gethomepage/homepage@sha256:62d91aa40aaa6ce04facb0d378d683f0b1e1b55c5d529153ecf589d87e5fd35e  # v2.9.1
+          ports:
+            - {name: http, containerPort: 3000}
+          env:
+            - name: MY_POD_IP
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            # Homepage answers only requests whose Host header is listed (a DNS-rebinding guard).
+            # The pod-IP entry is what lets the kubelet's probe through.
+            - name: HOMEPAGE_ALLOWED_HOSTS
+              value: home.internal,$(MY_POD_IP):3000
+          # Widget credentials as HOMEPAGE_VAR_* keys. Created by hand (README), never in git.
+          # optional: the page comes up without it; only the widgets that need it show an error.
+          envFrom:
+            - secretRef: {name: homepage-secrets, optional: true}
+          livenessProbe:
+            httpGet: {path: /api/healthcheck, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: {path: /api/healthcheck, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 20m, memory: 128Mi}
+            limits: {memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /app/config/settings.yaml, subPath: settings.yaml}
+            - {name: config, mountPath: /app/config/services.yaml, subPath: services.yaml}
+            - {name: config, mountPath: /app/config/widgets.yaml, subPath: widgets.yaml}
+            - {name: config, mountPath: /app/config/bookmarks.yaml, subPath: bookmarks.yaml}
+            - {name: config, mountPath: /app/config/kubernetes.yaml, subPath: kubernetes.yaml}
+            - {name: config, mountPath: /app/config/docker.yaml, subPath: docker.yaml}
+            - {name: config, mountPath: /app/config/proxmox.yaml, subPath: proxmox.yaml}
+            - {name: config, mountPath: /app/config/custom.css, subPath: custom.css}
+            - {name: config, mountPath: /app/config/custom.js, subPath: custom.js}
+            - {name: logs, mountPath: /app/config/logs}
+      volumes:
+        - name: config
+          configMap: {name: homepage-config}   # kustomize swaps in the hashed name
+        - name: logs
+          emptyDir: {}
+---
+# ClusterIP only: the Gateway is the one client, so no MetalLB address.
+apiVersion: v1
+kind: Service
+metadata: {name: homepage, namespace: homepage}
+spec:
+  selector: {app: homepage}
+  ports:
+    - {name: http, port: 3000, targetPort: http}
+---
+# home.internal -> Homepage, through the Gateway (HTTPS listener). The name must also be in
+# infra/k8s/gateway/certificate.yaml; DNS needs nothing (AdGuard answers every *.internal).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: homepage, namespace: homepage}
+spec:
+  parentRefs: [{name: traefik-gateway, namespace: traefik, sectionName: websecure}]
+  hostnames: [home.internal]
+  rules: [{backendRefs: [{name: homepage, port: 3000}]}]
