@@ -1,9 +1,10 @@
 # Kubernetes — single-node cluster
 
-A kubeadm cluster on the same host as the Docker Compose stacks, which keep running alongside it.
-Stacks move over one at a time (order and reasoning: the migration plan kept outside this repo).
-This directory holds the **cluster-wide** pieces; each app's own manifests live in a `k8s/` directory
-next to its stack (`monitoring/k8s/` here, `apps/<app>/k8s/` in the apps repo).
+A kubeadm cluster that runs every service on the host since 2026-12-07 (the stacks moved over one
+at a time from Docker Compose, starting 2026-12-04). Docker stays installed only for the CI
+runners' image builds. This directory holds the **cluster-wide** pieces; each app's own manifests
+live in a `k8s/` directory next to it (`monitoring/k8s/`, `homepage/` here, `apps/<app>/k8s/` in
+the apps repo).
 
 | Piece | Version | Installed with |
 |---|---|---|
@@ -19,6 +20,23 @@ next to its stack (`monitoring/k8s/` here, `apps/<app>/k8s/` in the apps repo).
 Every manifest is a pinned upstream release saved here unmodified; local changes are patches
 (`local-path/kustomization.yaml`) or Helm values, so upgrading means swapping the upstream file.
 
+## Design decisions
+
+| Decision | Pick | Why |
+|---|---|---|
+| Distribution | **kubeadm**, not k3s | Less abstracted, so more instructive: the parts k3s bundles are assembled by hand |
+| Version | **v1.37**, apt repo pinned to `v1.37`, packages held | A minor upgrade is a deliberate `kubeadm upgrade`, never a side effect of `apt upgrade` |
+| Topology | **single node** | One box, no hypervisor. Multi-node / HA control plane is out of scope |
+| Node name | **`debian`**, set as `nodeRegistration.name` | It is baked into certs, etcd and every local PV at `init`; setting it explicitly frees the OS hostname to change |
+| Container runtime | **CRI-O**, its own daemon, not Docker's containerd | Docker uses the containerd image store, so sharing it would put k8s images on `/var` with Docker's and let a Docker upgrade change the node's runtime. Separate runtime, separate failure domain |
+| Swap | **on**; kubelet `failSwapOn: false`, `swapBehavior: NoSwap` | Pods never swap (predictable memory); the host keeps its safety net |
+| CNI | **Flannel** | Simplest thing that works. It does not enforce NetworkPolicy; that needs Calico or Cilium |
+| Storage | **local-path-provisioner** on its own LV | A PVC is a host directory, fine on one node; its own LV keeps PVs from filling `/var` |
+| LoadBalancer | **MetalLB**, L2 mode | No cloud load balancer on a home LAN; gives Services real LAN addresses |
+| Front door | **Gateway API + Traefik**, cert-manager with a home CA, AdGuard Home answering `*.internal` | ingress-nginx was retired in March 2026. One address (`.240`) serves every web UI by name over HTTPS |
+| Game servers | **pods with `hostPort`** on the node's own address, created by GHMS | MetalLB only shares an IP between `externalTrafficPolicy: Local` Services that select the *same* pods, so one IP per server set was impossible. hostPort keeps the router forwards and the players' real IPs (DNAT without SNAT). Detail: `apps/docs/ghms.md` in the apps repo |
+| Manifests | plain manifests + kustomize; Helm only as a consumer | To learn what kube-prometheus-stack and friends automate before adopting them |
+
 ## Host prerequisites (not in this directory)
 
 - LVs `vg0/k8s-data` (40 G → `/var/lib/k8s-data`, PersistentVolumes) and `vg0/k8s-runtime`
@@ -29,10 +47,13 @@ Every manifest is a pinned upstream release saved here unmodified; local changes
 
 ## Memory budget
 
-The host has 27 GiB shared with Docker. `kubeadm-config.yaml` reserves 20 GiB for what kubelet
-can't see (Docker, game servers, OS), so pods get ~5.7 GiB allocatable. The kernel enforces it:
-`kubepods.slice` has `memory.max` ≈ 6.7 GiB. When the whole host drops below 1 GiB available,
-kubelet evicts pods. `KubePodEvicted`, `KubePodOOMKilled` and `KubeNodeMemoryPressure` in
+The host has ~27 GiB. `kubeadm-config.yaml` reserves 3 GiB for what kubelet can't see (the OS,
+Docker's CI builds, the runners), 0.5 GiB for kubelet and CRI-O, and keeps 1 GiB as the eviction
+line, so pods get ~22.7 GiB allocatable, game servers included. The reservation was 20 GiB until
+2026-12-07, while the game servers still ran on Docker outside kubelet's view. A game server's
+memory request equals its limit, so a server that doesn't fit stays Pending instead of letting the
+OOM killer pick a victim later. When the whole host drops below 1 GiB available, kubelet evicts
+pods. `KubePodEvicted`, `KubePodOOMKilled` and `KubeNodeMemoryPressure` in
 `monitoring/prometheus/rules/homelab.yml` send these to Discord.
 
 ## Caveats
@@ -70,6 +91,18 @@ kubelet evicts pods. `KubePodEvicted`, `KubePodOOMKilled` and `KubeNodeMemoryPre
   name and HTTPS behind the Gateway.
 - **ingress-nginx was retired in March 2026**, which is why the front door is a Gateway API
   implementation, not an Ingress controller.
+
+## When something goes wrong
+
+| Symptom | Usual cause |
+|---|---|
+| Node `NotReady` | CNI not running, or swap on without `failSwapOn: false` |
+| Pods can't reach each other or Services | `br_netfilter` not loaded, the sysctls unset, or Docker's `FORWARD DROP` policy |
+| CRI-O or kubelet won't start after a reboot | Its LV didn't mount: `findmnt /var/lib/containers /var/lib/k8s-data`, `systemctl status var-lib-containers.mount` |
+| A LoadBalancer IP answers on the node but not from the LAN | The `exclude-from-external-load-balancers` label is back (see Caveats) |
+| A bot answers every command twice | Two copies connected: a Compose rollback still running, or `RollingUpdate` instead of `Recreate` |
+| A pod can't reach Discord (TLS error, pod looks healthy) | Its `dnsConfig` override is missing; the ISP's resolver returns a block page for `discord.com` |
+| A game server stays Pending | `Insufficient memory` (stop another server) or "didn't have free ports" (another pod holds the hostPort); GHMS shows both |
 
 ## Renewing the home CA
 
