@@ -19,7 +19,7 @@ infrastructure as code, monitoring and alerting.
 |---|---|
 | **Host** | Debian 13 on bare metal, LUKS + LVM, TPM2 auto-unlock |
 | **Cluster** | kubeadm v1.37, CRI-O, Flannel, local-path storage |
-| **Networking** | MetalLB (LAN IPs), Traefik as the Gateway API front door, AdGuard Home as LAN DNS |
+| **Networking** | MetalLB (LAN IPs), Traefik as the Gateway API front door, AdGuard Home as LAN DNS, Tailscale for remote access |
 | **TLS** | cert-manager with a home CA; every app gets `https://<name>.internal` |
 | **Monitoring** | Prometheus, Grafana (dashboards as code), kube-state-metrics, metrics-server, node-exporter |
 | **Logs** | Loki + Grafana Alloy |
@@ -44,6 +44,7 @@ infra/
 ├─ k8s/          # the cluster: kubeadm config, CNI, storage, MetalLB, Gateway, cert-manager, metrics
 ├─ monitoring/   # Prometheus, Grafana, Loki, Alloy, Alertmanager (k8s/ manifests + rules + dashboards)
 ├─ adguard/      # LAN DNS
+├─ tailscale/    # remote access from anywhere (host-level, not in the cluster)
 ├─ homepage/     # start page at home.internal
 ├─ ci/           # self-hosted runners
 └─ scripts/      # host maintenance and backups, with their systemd units
@@ -52,5 +53,5 @@ infra/
 ## 📚 Docs
 
 Each directory has its own `README.md` with the details: [`k8s/`](k8s/README.md),
-[`monitoring/`](monitoring/README.md), [`adguard/`](adguard/README.md), [`homepage/`](homepage/README.md), [`ci/`](ci/README.md),
+[`monitoring/`](monitoring/README.md), [`adguard/`](adguard/README.md), [`tailscale/`](tailscale/README.md), [`homepage/`](homepage/README.md), [`ci/`](ci/README.md),
 [`scripts/`](scripts/README.md).
