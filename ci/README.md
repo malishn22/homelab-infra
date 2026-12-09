@@ -1,6 +1,6 @@
 # CI — self-hosted GitHub Actions runners
 
-Three GitHub Actions self-hosted runners run on this host, one per repository. They build and push
+Five GitHub Actions self-hosted runners run on this host, one per repository. They build and push
 the `ghcr.io/malishn22/*` images that the `homelab-apps` stacks then pull.
 
 This directory documents them. The runner installations themselves live outside the repo (they
@@ -13,8 +13,15 @@ contain credentials and a few hundred MB of vendored binaries each) and are not 
 | `~/runners/ghms-dev` | `malishn22/ghms-dev` | `actions.runner.malishn22-ghms-dev.mali-debian.service` |
 | `~/runners/spotify-archiver` | `malishn22/spotify-archiver` | `actions.runner.malishn22-spotify-archiver.mali-debian.service` |
 | `~/runners/spotify-archiver-web` | `malishn22/spotify-archiver-web` | `actions.runner.malishn22-spotify-archiver-web.mali-debian.service` |
+| `~/runners/discord-bot` | `malishn22/discord-bot` | `actions.runner.malishn22-discord-bot.mali-debian.service` |
+| `~/runners/bgl-discord-bot` | `malishn22/bgl-discord-bot` | `actions.runner.malishn22-bgl-discord-bot.mali-debian.service` |
 
-All three are **repository-level** runners (not organisation-level), all registered under the
+The two bot runners (added 2026-12-09) exist for the **deploy** job only: GitHub-hosted runners
+can't reach the cluster, so the job that runs `kubectl set image` has to run here. Each deploy
+logs in with its own scoped kubeconfig (`~/.kube/<app>-deployer.conf`), never the admin one;
+see `apps/discord-bot/README.md` and `apps/bgl-discord-bot/README.md`, "Deploys".
+
+All five are **repository-level** runners (not organisation-level), all registered under the
 `malishn22` account, and all share the runner name `mali-debian` — the name is only unique within
 a repository, so the collision is harmless.
 
@@ -50,8 +57,8 @@ registration — the service then logs `registration has been deleted from the s
 ## Operating
 
 ```bash
-# State of all three
-for u in ghms-dev spotify-archiver spotify-archiver-web; do
+# State of all five
+for u in ghms-dev spotify-archiver spotify-archiver-web discord-bot bgl-discord-bot; do
   printf '%-22s %s\n' "$u" "$(systemctl is-active actions.runner.malishn22-$u.mali-debian.service)"
 done
 
@@ -75,7 +82,7 @@ when it bothers you; no service depends on them.
 ## Resource cost
 
 Each runner directory starts at ~680 MB and grows to ~2.3 GB as self-updates pile up; each idle
-listener holds ~800–950 MB resident — roughly 2.6 GB of RAM for three runners doing nothing. The
+listener holds ~800–950 MB resident — roughly 4.5 GB of RAM for five runners doing nothing. The
 disk is on `/home` (112 G LV), so growth is untidy rather than urgent.
 
 The pressure that matters more is `/var` (46.6 G LV holding `/var/lib/docker`). CI is a
@@ -109,7 +116,7 @@ sudo ./svc.sh uninstall     # remove the systemd unit
 ./config.sh remove          # deregister from GitHub (needs a repo-scoped token)
 ```
 
-All three repositories are active. A runner whose `_work` checkout looks stale means "no recent
+All five repositories are active. A runner whose `_work` checkout looks stale means "no recent
 push to that repo", not "abandoned" — do not treat quiet as dead.
 
 ## The weekly prune
@@ -148,11 +155,13 @@ does **not** expand `~`):
 
 - `.credentials` and `.credentials_rsaparams` in each runner directory hold the registration
   keypair. Never read, copy, or commit them.
-- Each `.path` file bakes in the `PATH` captured at `config.sh` time. All three were registered from
+- Each `.path` file bakes in the `PATH` captured at `config.sh` time. The first three were registered from
   a VS Code remote terminal, so they include versioned `~/.vscode-server/cli/servers/Stable-<hash>/…`
   directories that go stale on the next VS Code update. Harmless, but the runner's `PATH` is not
   the login shell's; a workflow that depends on a tool installed later may not find it. Fix by
-  writing a plain `PATH` into `.path` and restarting the unit.
+  writing a plain `PATH` into `.path` and restarting the unit. The two bot runners were
+  registered with `PATH=/home/mali/.local/bin:/usr/local/bin:/usr/bin:/bin` exported first, which
+  is the way to do it.
 - Self-hosted runners execute workflow code directly on this host with the `mali` user's
   privileges, including Docker socket access. That is acceptable for private repositories only —
   never enable one of these for a public repo accepting outside pull requests.

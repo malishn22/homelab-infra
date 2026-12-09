@@ -48,7 +48,7 @@ reached on their own ports; a proxy in front of everything returns with the Kube
   `ghms.json`, `spotify-archiver.json` — the two applications.
   `host.json` (Host Machine), `containers.json` (Containers), `system-ci.json` (System Services &
   CI) — the same machine at three layers: the hardware, the ~18 containers, and the non-container
-  load (systemd slices and the three CI runners, which are *not* containers and so are invisible to
+  load (systemd slices and the five CI runners, which are *not* containers and so are invisible to
   any cAdvisor query filtered to real containers).
 
 ### Alerting
