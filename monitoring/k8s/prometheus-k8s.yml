@@ -37,12 +37,20 @@ scrape_configs:
       - targets: ["backend.spotify-archiver:8000"]
         labels: {app: "spotify_archiver_backend"}
 
-  # Standalone cAdvisor: the Docker containers (GHMS, game servers, bgl-discord-bot), with their
-  # Docker names and Compose labels.
+  # Standalone cAdvisor: the Docker leftovers (stopped rollback stacks, CI builds) with their Docker
+  # names and Compose labels, plus the host's root cgroup and systemd slices (System Services & CI).
   - job_name: "cadvisor"
     static_configs:
       - targets: ["cadvisor.monitoring-host:8080"]
         labels: {app: "cadvisor"}
+    metric_relabel_configs:
+      # cAdvisor reads every cgroup on the host, so it also reports each CRI-O pod container, under
+      # the raw name k8s_<container>_<pod>_<namespace>_<uid>_<n>. kubelet-cadvisor below already
+      # reports those pods with clean names; keeping both counted every pod twice (the Containers
+      # dashboard showed 116 % of host memory). Drop cAdvisor's copy.
+      - source_labels: [name]
+        regex: "k8s_.*"
+        action: drop
 
   # The kubelet's built-in cAdvisor: the Kubernetes pods. Relabelled so they look like the Docker
   # containers to the dashboards and rules:
