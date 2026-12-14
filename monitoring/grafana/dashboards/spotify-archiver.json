@@ -416,7 +416,7 @@
         "type": "prometheus",
         "uid": "prometheus-homelab"
       },
-      "description": "Items added per day (today minus yesterday); negative = removed. The sync runs every 2 days, so expect a bar on sync days and zeros between. Playlists is on the right axis (its scale is tiny next to tracks/artists).",
+      "description": "Items added per day (today minus yesterday); negative = removed. Something syncs every day (library Sun/Tue/Wed/Fri, artist feeds Mon, Liked Songs Thu, Spotify feeds Sat), so bars differ by day. Playlists is on the right axis (its scale is tiny next to tracks/artists).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -649,7 +649,7 @@
         "type": "prometheus",
         "uid": "prometheus-homelab"
       },
-      "description": "Seconds since the spotify-sync CronJob last completed successfully (kube-state-metrics). Runs daily at 06:00 UTC, so up to ~24h is normal; over ~26h means a run was missed or failed (a failure also fires KubeJobFailed). Replaced the Ofelia container-liveness panel when the sync moved to Kubernetes.",
+      "description": "Seconds since the spotify-sync CronJob last completed successfully (kube-state-metrics). Runs at 06:00 UTC on Sun, Tue, Wed and Fri, so up to ~48h is normal; over ~50h means a run was missed or failed (a failure also fires KubeJobFailed). Replaced the Ofelia container-liveness panel when the sync moved to Kubernetes.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -665,7 +665,7 @@
               },
               {
                 "color": "red",
-                "value": 60
+                "value": 180000
               }
             ]
           },

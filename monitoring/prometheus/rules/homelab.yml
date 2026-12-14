@@ -79,8 +79,8 @@ groups:
             `kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}`.
 
       # A Job that ran out of retries (backoffLimit) or hit activeDeadlineSeconds - in practice the
-      # nightly spotify-sync CronJob. Stays firing while the failed Job is kept (the CronJob keeps the
-      # last 3); repeats are off, so it notifies once and again on resolve.
+      # spotify-archiver CronJobs. Stays firing while the failed Job is kept (2 days there, by
+      # ttlSecondsAfterFinished); repeats are off, so it notifies once and again on resolve.
       - alert: KubeJobFailed
         expr: kube_job_failed{condition="true"} == 1
         for: 0m
@@ -96,10 +96,13 @@ groups:
 
       # The quiet twin of KubeJobFailed: the CronJob never started a Job at all (suspended,
       # controller down, box off past startingDeadlineSeconds), so nothing failed to alert on.
-      # 26 h = one missed nightly run plus slack. Daily CronJobs only: weekly ones are listed in
-      # the matcher below and get KubeWeeklyCronJobMissed instead, or this fires every week.
+      # 26 h = one missed nightly run plus slack. Daily CronJobs only. spotify-sync runs Sun, Tue, Wed
+      # and Fri, so it gets 50 h: its longest gap plus slack. Weekly ones are listed in the matcher
+      # below and get KubeWeeklyCronJobMissed instead, or this fires every week.
       - alert: KubeCronJobMissed
-        expr: time() - kube_cronjob_status_last_successful_time{cronjob!~"spotify-feeds"} > 26 * 3600
+        expr: >-
+          time() - kube_cronjob_status_last_successful_time{cronjob!~"spotify-.+"} > 26 * 3600
+          or time() - kube_cronjob_status_last_successful_time{cronjob="spotify-sync"} > 50 * 3600
         for: 30m
         labels:
           severity: warning
@@ -112,9 +115,9 @@ groups:
             `kubectl -n {{ $labels.namespace }} create job --from=cronjob/{{ $labels.cronjob }} {{ $labels.cronjob }}-manual`.
 
       # KubeCronJobMissed for weekly CronJobs: 8 days = one missed weekly run plus a day of slack.
-      # Keep this matcher and the exclusion above in step.
+      # A new spotify-* CronJob must be added here: the rule above leaves them all out.
       - alert: KubeWeeklyCronJobMissed
-        expr: time() - kube_cronjob_status_last_successful_time{cronjob=~"spotify-feeds"} > 8 * 24 * 3600
+        expr: time() - kube_cronjob_status_last_successful_time{cronjob=~"spotify-feeds|spotify-feeds-artists|spotify-liked"} > 8 * 24 * 3600
         for: 30m
         labels:
           severity: warning
