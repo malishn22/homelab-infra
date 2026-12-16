@@ -44,6 +44,7 @@ infra/
 ├─ k8s/          # the cluster: kubeadm config, CNI, storage, MetalLB, Gateway, cert-manager, metrics
 ├─ monitoring/   # Prometheus, Grafana, Loki, Alloy, Alertmanager (k8s/ manifests + rules + dashboards)
 ├─ adguard/      # LAN DNS
+├─ rustdesk/     # remote control server
 ├─ tailscale/    # remote access from anywhere (host-level, not in the cluster)
 ├─ homepage/     # start page at home.internal
 ├─ ci/           # self-hosted runners
@@ -53,5 +54,5 @@ infra/
 ## 📚 Docs
 
 Each directory has its own `README.md` with the details: [`k8s/`](k8s/README.md),
-[`monitoring/`](monitoring/README.md), [`adguard/`](adguard/README.md), [`tailscale/`](tailscale/README.md), [`homepage/`](homepage/README.md), [`ci/`](ci/README.md),
+[`monitoring/`](monitoring/README.md), [`adguard/`](adguard/README.md), [`rustdesk/`](rustdesk/README.md), [`tailscale/`](tailscale/README.md), [`homepage/`](homepage/README.md), [`ci/`](ci/README.md),
 [`scripts/`](scripts/README.md).
