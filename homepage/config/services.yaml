@@ -28,6 +28,12 @@
         namespace: remote-hub
         app: hub
         podSelector: app=hub
+    - Kaori:
+        icon: mdi-notebook-outline
+        description: Notes sync · used by the apps
+        namespace: kaori
+        app: server
+        podSelector: app=server
 
 - Monitoring:
     - Grafana:
@@ -191,6 +197,14 @@
         widgets:
           - {<<: *stats, requestBody: {query: *query, variables: {repo: kaori-desktop}}}
           - {<<: *ci, url: "https://api.github.com/repos/malishn22/kaori-desktop/actions/runs?per_page=1"}
+
+    - kaori-server:
+        icon: github-light.png
+        href: https://github.com/malishn22/kaori-server
+        description: Sync server
+        widgets:
+          - {<<: *stats, requestBody: {query: *query, variables: {repo: kaori-server}}}
+          - {<<: *ci, url: "https://api.github.com/repos/malishn22/kaori-server/actions/runs?per_page=1"}
 
 - Other projects:
     - vatka-app:
