@@ -1,6 +1,6 @@
 # CI — self-hosted GitHub Actions runners
 
-Five GitHub Actions self-hosted runners run on this host, one per repository. They build and push
+Six GitHub Actions self-hosted runners run on this host, one per repository. They build and push
 the `ghcr.io/malishn22/*` images that the `homelab-apps` stacks then pull.
 
 This directory documents them. The runner installations themselves live outside the repo (they
@@ -15,13 +15,19 @@ contain credentials and a few hundred MB of vendored binaries each) and are not 
 | `~/runners/spotify-archiver-web` | `malishn22/spotify-archiver-web` | `actions.runner.malishn22-spotify-archiver-web.mali-debian.service` |
 | `~/runners/discord-bot` | `malishn22/discord-bot` | `actions.runner.malishn22-discord-bot.mali-debian.service` |
 | `~/runners/bgl-discord-bot` | `malishn22/bgl-discord-bot` | `actions.runner.malishn22-bgl-discord-bot.mali-debian.service` |
+| `~/runners/remote-hub` | `malishn22/remote-hub` | `actions.runner.malishn22-remote-hub.mali-debian.service` |
 
 The two bot runners (added 2026-12-09) exist for the **deploy** job only: GitHub-hosted runners
 can't reach the cluster, so the job that runs `kubectl set image` has to run here. Each deploy
 logs in with its own scoped kubeconfig (`~/.kube/<app>-deployer.conf`), never the admin one;
 see `apps/discord-bot/README.md` and `apps/bgl-discord-bot/README.md`, "Deploys".
 
-All five are **repository-level** runners (not organisation-level), all registered under the
+The `remote-hub` runner (added 2026-12-16) is also for deploys only. See `apps/remote-hub/README.md`.
+
+Only attach a runner to a **private** repo. On a public one, a stranger's pull request can end up
+running code on this host.
+
+All six are **repository-level** runners (not organisation-level), all registered under the
 `malishn22` account, and all share the runner name `mali-debian` — the name is only unique within
 a repository, so the collision is harmless.
 
@@ -57,8 +63,8 @@ registration — the service then logs `registration has been deleted from the s
 ## Operating
 
 ```bash
-# State of all five
-for u in ghms-dev spotify-archiver spotify-archiver-web discord-bot bgl-discord-bot; do
+# State of all six
+for u in ghms-dev spotify-archiver spotify-archiver-web discord-bot bgl-discord-bot remote-hub; do
   printf '%-22s %s\n' "$u" "$(systemctl is-active actions.runner.malishn22-$u.mali-debian.service)"
 done
 
@@ -116,7 +122,7 @@ sudo ./svc.sh uninstall     # remove the systemd unit
 ./config.sh remove          # deregister from GitHub (needs a repo-scoped token)
 ```
 
-All five repositories are active. A runner whose `_work` checkout looks stale means "no recent
+All six repositories are active. A runner whose `_work` checkout looks stale means "no recent
 push to that repo", not "abandoned" — do not treat quiet as dead.
 
 ## The weekly prune
