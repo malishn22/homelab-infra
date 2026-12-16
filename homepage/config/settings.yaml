@@ -6,10 +6,14 @@ headerStyle: clean
 hideVersion: true
 # Tiles side by side get the same height, so cards with a widget row don't leave ragged edges.
 useEqualHeights: true
-# Each group is a column (Homepage's default style), tiles stacked inside it. Listed here only to
-# fix the left-to-right order.
+# Groups on the Services tab are columns (Homepage's default style), tiles stacked inside them. On the
+# Repos tab each group is a full-width row of 4. Every group needs a `tab`: one without it shows on all.
 layout:
-  Apps:
-  Monitoring:
-  Network:
-  Bots:
+  Apps: {tab: Services}
+  Monitoring: {tab: Services}
+  Network: {tab: Services}
+  Bots: {tab: Services}
+  Homelab: {tab: Repos, style: row, columns: 4}
+  Spotify & bots: {tab: Repos, style: row, columns: 4}
+  Kaori: {tab: Repos, style: row, columns: 4}
+  Other projects: {tab: Repos, style: row, columns: 4}

@@ -2,14 +2,14 @@
 
 **In one sentence:** `https://home.internal` is the shortcut screen for the house: one tile per
 service with a green/red dot showing whether its pods are running, plus node CPU/RAM in the top
-bar. Built on [Homepage](https://gethomepage.dev/).
+bar, and a second tab with the GitHub repos. Built on [Homepage](https://gethomepage.dev/).
 
 | | |
 |---|---|
 | Address | **`https://home.internal`** (HTTPRoute on the Traefik Gateway; no MetalLB IP) |
 | Config | `config/*.yaml` → a generated ConfigMap. **Git is the source of truth** |
 | Cluster access | ServiceAccount `homepage` with a read-only ClusterRole (pods, nodes, namespaces, routes, metrics) |
-| Credentials | None in use; widgets would read the optional Secret `homepage/homepage-secrets` |
+| Credentials | A read-only GitHub token in the optional Secret `homepage/homepage-secrets` (Repos tab) |
 
 ```bash
 kubectl apply --server-side -k infra/homepage/
@@ -25,11 +25,34 @@ A tile with a pod-status dot needs `namespace`, `app` **and** `podSelector`: our
 `app=` label, while Homepage's default selector is `app.kubernetes.io/name=<app>`, which matches
 nothing here and shows the tile as "not found".
 
-## Widgets (deliberately none)
+## The Repos tab
 
-A *widget* is a row of live numbers under a tile. There are none: a tile with a widget is taller
-than one without, and the mixed heights made the grid look ragged. The top bar's cluster CPU/RAM
-is a different kind (an info widget) and stays.
+`https://home.internal/#repos` has one tile per GitHub repo: last push, open PRs, open issues and the
+latest Actions run, refreshed every 5 minutes. The title opens the repo; clicking **PRs**, **Issues**
+or **CI** opens that page (`config/custom.js`, since a Homepage tile has only one link).
+
+- **Hide a repo:** comment out its tile in `config/services.yaml` and re-apply.
+- **Add a repo:** copy any tile except `homelab-infra` (that one defines the shared settings and must
+  stay first), and change the name in all four places.
+- **This file is public**, so a private repo listed here has a public *name*.
+
+The numbers come from GitHub's API with a fine-grained token: **read-only** Actions, Issues and Pull
+requests, for all repositories, and no Contents, so it can't read code. The pod makes the calls and the
+browser never sees the token. When it expires the numbers turn into errors and the links keep
+working. To store or renew it:
+
+```bash
+read -rsp 'Token: ' T && printf %s "$T" | kubectl -n homepage create secret generic homepage-secrets --from-file=HOMEPAGE_VAR_GITHUB_TOKEN=/dev/stdin --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f - && kubectl -n homepage rollout restart deploy/homepage; unset T
+```
+
+This replaces the whole Secret, so include any other `HOMEPAGE_VAR_*` keys if you have added some.
+
+## Widgets on the Services tab (deliberately none)
+
+A *widget* is a row of live numbers under a tile. The Services tab has none: a tile with a widget is
+taller than one without, and the mixed heights made the grid look ragged. (On the Repos tab every
+tile has the same rows, so they line up.) The top bar's cluster CPU/RAM is a different kind (an info
+widget) and stays.
 
 To add one back: put a `widget:` block on the tile with the app's **in-cluster** Service URL
 (`http://prometheus.monitoring:9090`), not its `*.internal` name — shorter path, and the pod

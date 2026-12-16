@@ -1,7 +1,1 @@
-- Repos:
-    - homelab-infra:
-        - icon: github.png
-          href: https://github.com/malishn22/homelab-infra
-    - homelab-apps:
-        - icon: github.png
-          href: https://github.com/malishn22/homelab-apps
+# Unused: the repos are tiles on the Repos tab (services.yaml). Present so Homepage does not try to create it.
