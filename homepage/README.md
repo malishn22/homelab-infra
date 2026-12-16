@@ -27,13 +27,29 @@ nothing here and shows the tile as "not found".
 
 ## The Repos tab
 
-`https://home.internal/#repos` has one tile per GitHub repo: last push, open PRs, open issues and the
-latest Actions run, refreshed every 5 minutes. The title opens the repo; clicking **PRs**, **Issues**
-or **CI** opens that page (`config/custom.js`, since a Homepage tile has only one link).
+`https://home.internal/#repos` has one tile per GitHub repo: last push and the latest Actions run,
+refreshed every 5 minutes. The title opens the repo; clicking **CI** opens its Actions page (`config/custom.js`, since a Homepage tile has only one link).
+
+**Reading it at a glance** (`config/custom.js` tags the tiles, `config/custom.css` paints them):
+
+| Last push | Tile |
+|---|---|
+| under 24 h | green edge and tint |
+| under 7 days | teal edge, light tint |
+| under 31 days | plain |
+| older | faded until you hover |
+
+The tab is one column per group. On each card the CI result is a symbol: ✓ success, ✕ failure,
+⊘ cancelled, – no result.
+
+**Icons:** a repo that belongs to a service on the Services tab uses that tile's `icon:` unchanged.
+A repo with no service gets `mdi-<name>-<its group's #colour>` (names from
+[Material Design Icons](https://pictogrammers.com/library/mdi/)). Group headings are coloured in
+`custom.css`; a renamed group needs its new name there. The Games group (`#f87171`) holds the two games.
 
 - **Hide a repo:** comment out its tile in `config/services.yaml` and re-apply.
 - **Add a repo:** copy any tile except `homelab-infra` (that one defines the shared settings and must
-  stay first), and change the name in all four places.
+  stay first), change the name in all four places and pick an icon.
 - **This file is public**, so a private repo listed here has a public *name*.
 
 The numbers come from GitHub's API with a fine-grained token: **read-only** Actions, Issues and Pull

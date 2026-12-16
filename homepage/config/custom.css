@@ -1,1 +1,88 @@
-/* Present so Homepage does not try to create it (the config dir is read-only). */
+/* Homepage loads this on top of its own styles. The data-group / data-age hooks are set by custom.js. */
+
+/* A small Services / Repos switcher, centred. The rest of the page keeps its full width. */
+#tabs {
+  width: 100%;
+  max-width: 400px;
+  margin-inline: auto;
+}
+
+/* Group headings in the same colour as that group's icons (services.yaml). */
+.services-group[data-group="Homelab"] .service-group-name { color: #fb923c; }
+.services-group[data-group="Spotify & bots"] .service-group-name { color: #f472b6; }
+.services-group[data-group="Kaori"] .service-group-name { color: #a78bfa; }
+.services-group[data-group="Other projects"] .service-group-name { color: #facc15; }
+.services-group[data-group="Games"] .service-group-name { color: #f87171; }
+
+/* Freshness: how long ago the repo was pushed. */
+.service[data-age] .service-card { border-left: 4px solid transparent; }
+.service[data-age="day"] .service-card {
+  border-left-color: #22c55e;
+  background-color: rgb(34 197 94 / 0.16);
+}
+.service[data-age="week"] .service-card {
+  border-left-color: #2dd4bf;
+  background-color: rgb(45 212 191 / 0.07);
+}
+.service[data-age="old"] .service-card { opacity: 0.5; }
+.service[data-age="old"] .service-card:hover { opacity: 1; }
+
+/* Shorter search bar, with the refresh button (normally in the footer) moved up to its right.
+   Only the look moves: the button is positioned there, not re-parented. Narrow screens keep
+   Homepage's own layout. */
+@media (min-width: 768px) {
+  .information-widget-search {
+    flex: 0 1 460px;
+    margin-right: 40px; /* room for the button */
+  }
+  #revalidate {
+    position: absolute;
+    top: 62px; /* centred on the search box */
+    right: 36px;
+    margin: 0;
+    z-index: 30;
+  }
+}
+
+/* Repos tab: one column per group. Only repo tiles have a number row (the Services tab has none),
+   so `:has(.service-block)` picks them out. Narrower screens keep Homepage's own wrapping. */
+@media (min-width: 1100px) {
+  #layout-groups .services-group:has(.service-block) {
+    flex-basis: 20% !important;
+    max-width: 20%;
+  }
+}
+
+/* Repo card: icon and name, then one footer line: push age on the left, CI on the right. */
+.service:has(.service-block) .service-card { display: flex; flex-wrap: wrap; align-content: flex-start; }
+.service:has(.service-block) .service-title { width: 100%; }
+.service:has(.service-block) .service-description { display: none; }
+.service:has(.service-block) .service-container { width: auto; flex: 1 1 50%; min-width: 0; align-items: center; }
+.service:has(.service-block) .service-container + .service-container { flex: 0 0 auto; }
+
+/* Both of Homepage's boxes become plain text. */
+.service:has(.service-block) .service-container div { background: none; }
+.service:has(.service-block) .service-block { display: block; padding: 0 0.5rem; margin: 0; text-align: left; }
+.service:has(.service-block) .service-block-value { font-size: 0.75rem; }
+.service:has(.service-block) .service-block-label { display: none; }
+
+/* "CI" plus the status; the run's age is left out. */
+.service:has(.service-block) .service-container + .service-container > div > div {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+}
+.service:has(.service-block) .service-container + .service-container .pl-2 { padding: 0; }
+.service:has(.service-block) .service-container + .service-container .text-right > :nth-child(2) { display: none; }
+.service:has(.service-block) [data-ci] { margin: 0; }
+
+/* CI status as a symbol (custom.js sets data-ci). Other statuses keep their word. */
+[data-ci="success"], [data-ci="failure"], [data-ci="cancelled"], [data-ci="no result"] { font-size: 0 !important; }
+[data-ci]::before { font-size: 0.875rem; }
+[data-ci="success"]::before { content: "\2713"; color: #22c55e; }
+[data-ci="failure"]::before { content: "\2715"; color: #ef4444; }
+[data-ci="cancelled"]::before { content: "\2298"; color: #f59e0b; }
+[data-ci="no result"]::before { content: "\2013"; opacity: 0.6; }

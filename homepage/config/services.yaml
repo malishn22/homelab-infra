@@ -89,7 +89,7 @@
 
 - Homelab:
     - homelab-infra:
-        icon: github-light.png
+        icon: mdi-kubernetes-#fb923c
         href: https://github.com/malishn22/homelab-infra
         description: Cluster, monitoring, DNS
         widgets:
@@ -106,12 +106,10 @@
               # GraphQL because REST's open_issues_count also counts pull requests.
               query: &query >-
                 query($repo: String!) { repository(owner: "malishn22", name: $repo) {
-                pushedAt pullRequests(states: OPEN) { totalCount } issues(states: OPEN) { totalCount } } }
+                pushedAt } }
               variables: {repo: homelab-infra}
             mappings:
               - {field: data.repository.pushedAt, label: Pushed, format: relativeDate}
-              - {field: data.repository.pullRequests.totalCount, label: PRs, format: number}
-              - {field: data.repository.issues.totalCount, label: Issues, format: number}
           - &ci
             type: customapi
             url: https://api.github.com/repos/malishn22/homelab-infra/actions/runs?per_page=1
@@ -124,21 +122,21 @@
                 remap: [{value: null, to: no result}]   # never ran (no age next to it), or still queued/running
                 additionalField: {field: workflow_runs.0.updated_at, format: relativeDate}
     - homelab-apps:
-        icon: github-light.png
+        icon: mdi-rocket-launch-#fb923c
         href: https://github.com/malishn22/homelab-apps
         description: App deployments
         widgets:
           - {<<: *stats, requestBody: {query: *query, variables: {repo: homelab-apps}}}
           - {<<: *ci, url: "https://api.github.com/repos/malishn22/homelab-apps/actions/runs?per_page=1"}
     - ghms-dev:
-        icon: github-light.png
+        icon: mdi-minecraft
         href: https://github.com/malishn22/ghms-dev
         description: Game server manager
         widgets:
           - {<<: *stats, requestBody: {query: *query, variables: {repo: ghms-dev}}}
           - {<<: *ci, url: "https://api.github.com/repos/malishn22/ghms-dev/actions/runs?per_page=1"}
     - remote-hub:
-        icon: github-light.png
+        icon: mdi-remote-desktop
         href: https://github.com/malishn22/remote-hub
         description: Connect to & wake devices
         widgets:
@@ -147,28 +145,28 @@
 
 - Spotify & bots:
     - spotify-archiver:
-        icon: github-light.png
+        icon: spotify.png
         href: https://github.com/malishn22/spotify-archiver
         description: Archive scheduler
         widgets:
           - {<<: *stats, requestBody: {query: *query, variables: {repo: spotify-archiver}}}
           - {<<: *ci, url: "https://api.github.com/repos/malishn22/spotify-archiver/actions/runs?per_page=1"}
     - spotify-archiver-web:
-        icon: github-light.png
+        icon: spotify.png
         href: https://github.com/malishn22/spotify-archiver-web
         description: Archive web app
         widgets:
           - {<<: *stats, requestBody: {query: *query, variables: {repo: spotify-archiver-web}}}
           - {<<: *ci, url: "https://api.github.com/repos/malishn22/spotify-archiver-web/actions/runs?per_page=1"}
     - discord-bot:
-        icon: github-light.png
+        icon: discord.png
         href: https://github.com/malishn22/discord-bot
         description: Discord music bot
         widgets:
           - {<<: *stats, requestBody: {query: *query, variables: {repo: discord-bot}}}
           - {<<: *ci, url: "https://api.github.com/repos/malishn22/discord-bot/actions/runs?per_page=1"}
     - bgl-discord-bot:
-        icon: github-light.png
+        icon: discord.png
         href: https://github.com/malishn22/bgl-discord-bot
         description: BGL Discord bot
         widgets:
@@ -177,21 +175,21 @@
 
 - Kaori:
     - kaori-app:
-        icon: github-light.png
+        icon: mdi-notebook-outline
         href: https://github.com/malishn22/kaori-app
         description: Plans & habits tracker
         widgets:
           - {<<: *stats, requestBody: {query: *query, variables: {repo: kaori-app}}}
           - {<<: *ci, url: "https://api.github.com/repos/malishn22/kaori-app/actions/runs?per_page=1"}
     - kaori-core:
-        icon: github-light.png
+        icon: mdi-notebook-outline
         href: https://github.com/malishn22/kaori-core
         description: TypeScript
         widgets:
           - {<<: *stats, requestBody: {query: *query, variables: {repo: kaori-core}}}
           - {<<: *ci, url: "https://api.github.com/repos/malishn22/kaori-core/actions/runs?per_page=1"}
     - kaori-desktop:
-        icon: github-light.png
+        icon: mdi-notebook-outline
         href: https://github.com/malishn22/kaori-desktop
         description: Rust
         widgets:
@@ -199,60 +197,62 @@
           - {<<: *ci, url: "https://api.github.com/repos/malishn22/kaori-desktop/actions/runs?per_page=1"}
 
     - kaori-server:
-        icon: github-light.png
+        icon: mdi-notebook-outline
         href: https://github.com/malishn22/kaori-server
         description: Sync server
         widgets:
           - {<<: *stats, requestBody: {query: *query, variables: {repo: kaori-server}}}
           - {<<: *ci, url: "https://api.github.com/repos/malishn22/kaori-server/actions/runs?per_page=1"}
 
-- Other projects:
-    - vatka-app:
-        icon: github-light.png
-        href: https://github.com/malishn22/vatka-app
-        description: Word matching for languages
-        widgets:
-          - {<<: *stats, requestBody: {query: *query, variables: {repo: vatka-app}}}
-          - {<<: *ci, url: "https://api.github.com/repos/malishn22/vatka-app/actions/runs?per_page=1"}
-    - noice-app:
-        icon: github-light.png
-        href: https://github.com/malishn22/noice-app
-        description: TypeScript
-        widgets:
-          - {<<: *stats, requestBody: {query: *query, variables: {repo: noice-app}}}
-          - {<<: *ci, url: "https://api.github.com/repos/malishn22/noice-app/actions/runs?per_page=1"}
-    - waveform-extension:
-        icon: github-light.png
-        href: https://github.com/malishn22/waveform-extension
-        description: TypeScript
-        widgets:
-          - {<<: *stats, requestBody: {query: *query, variables: {repo: waveform-extension}}}
-          - {<<: *ci, url: "https://api.github.com/repos/malishn22/waveform-extension/actions/runs?per_page=1"}
-    - line-tracer:
-        icon: github-light.png
-        href: https://github.com/malishn22/line-tracer
-        description: C++
-        widgets:
-          - {<<: *stats, requestBody: {query: *query, variables: {repo: line-tracer}}}
-          - {<<: *ci, url: "https://api.github.com/repos/malishn22/line-tracer/actions/runs?per_page=1"}
-    - stardew-mod-manager:
-        icon: github-light.png
-        href: https://github.com/malishn22/stardew-mod-manager
-        description: Rust
-        widgets:
-          - {<<: *stats, requestBody: {query: *query, variables: {repo: stardew-mod-manager}}}
-          - {<<: *ci, url: "https://api.github.com/repos/malishn22/stardew-mod-manager/actions/runs?per_page=1"}
+- Games:
     - project-cipher:
-        icon: github-light.png
+        icon: mdi-crosshairs-#f87171
         href: https://github.com/malishn22/project-cipher
         description: C++
         widgets:
           - {<<: *stats, requestBody: {query: *query, variables: {repo: project-cipher}}}
           - {<<: *ci, url: "https://api.github.com/repos/malishn22/project-cipher/actions/runs?per_page=1"}
     - base-defense:
-        icon: github-light.png
+        icon: mdi-shield-sword-#f87171
         href: https://github.com/malishn22/base-defense
         description: Private project
         widgets:
           - {<<: *stats, requestBody: {query: *query, variables: {repo: base-defense}}}
           - {<<: *ci, url: "https://api.github.com/repos/malishn22/base-defense/actions/runs?per_page=1"}
+
+- Other projects:
+    - vatka-app:
+        icon: mdi-translate-#facc15
+        href: https://github.com/malishn22/vatka-app
+        description: Word matching for languages
+        widgets:
+          - {<<: *stats, requestBody: {query: *query, variables: {repo: vatka-app}}}
+          - {<<: *ci, url: "https://api.github.com/repos/malishn22/vatka-app/actions/runs?per_page=1"}
+    - noice-app:
+        icon: mdi-volume-high-#facc15
+        href: https://github.com/malishn22/noice-app
+        description: TypeScript
+        widgets:
+          - {<<: *stats, requestBody: {query: *query, variables: {repo: noice-app}}}
+          - {<<: *ci, url: "https://api.github.com/repos/malishn22/noice-app/actions/runs?per_page=1"}
+    - waveform-extension:
+        icon: mdi-waveform-#facc15
+        href: https://github.com/malishn22/waveform-extension
+        description: TypeScript
+        widgets:
+          - {<<: *stats, requestBody: {query: *query, variables: {repo: waveform-extension}}}
+          - {<<: *ci, url: "https://api.github.com/repos/malishn22/waveform-extension/actions/runs?per_page=1"}
+    - line-tracer:
+        icon: mdi-vector-polyline-#facc15
+        href: https://github.com/malishn22/line-tracer
+        description: C++
+        widgets:
+          - {<<: *stats, requestBody: {query: *query, variables: {repo: line-tracer}}}
+          - {<<: *ci, url: "https://api.github.com/repos/malishn22/line-tracer/actions/runs?per_page=1"}
+    - stardew-mod-manager:
+        icon: mdi-sprout-#facc15
+        href: https://github.com/malishn22/stardew-mod-manager
+        description: Rust
+        widgets:
+          - {<<: *stats, requestBody: {query: *query, variables: {repo: stardew-mod-manager}}}
+          - {<<: *ci, url: "https://api.github.com/repos/malishn22/stardew-mod-manager/actions/runs?per_page=1"}
