@@ -20,6 +20,8 @@ Devices are set up by the hub (`https://remote.internal`, `homelab-apps/remote-h
   by default.
 - **The key is a Secret, not a file on the PVC.** Each program creates its own key if it finds none,
   so on a first start they could end up with different ones.
+- **Alert:** `RemoteAccessDown` reaches Discord after 5 minutes without a ready pod here, in the hub or
+  in the waker.
 - **Left out:** 21114 (Pro only) and 21118-21119 (web client).
 
 ## The key: back it up

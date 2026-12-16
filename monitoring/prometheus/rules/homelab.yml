@@ -158,6 +158,21 @@ groups:
             `kubectl -n adguard logs deploy/adguard`. Quick escape: set the router's DHCP DNS back
             to automatic (infra/adguard/README.md).
 
+      # Remote access to my devices. The waker counts too: without it the PC can't be turned on
+      # remotely. 5m because every push to the remote-hub repo makes CI restart the hub and the
+      # waker (one replica, Recreate). Can't see the whole box or the home internet being down.
+      - alert: RemoteAccessDown
+        expr: kube_deployment_status_replicas_available{namespace=~"rustdesk|remote-hub|remote-hub-host", deployment=~"rustdesk|hub|waker"} < 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Remote access: {{ $labels.namespace }}/{{ $labels.deployment }} has no ready pod'
+          description: >-
+            rustdesk connects the devices, hub is the page at https://remote.internal, waker turns
+            the PC on. Check `kubectl -n {{ $labels.namespace }} get pods` and
+            `kubectl -n {{ $labels.namespace }} logs deploy/{{ $labels.deployment }} --all-containers`.
+
       - alert: KubePodEvicted
         expr: kube_pod_status_reason{reason="Evicted"} == 1
         for: 0m

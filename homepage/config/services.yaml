@@ -21,6 +21,13 @@
         namespace: spotify-archiver
         app: spotify-archiver
         podSelector: app in (frontend, backend, postgres)
+    - Remote Hub:
+        icon: mdi-remote-desktop
+        href: https://remote.internal
+        description: Connect to & wake devices
+        namespace: remote-hub
+        app: hub
+        podSelector: app=hub
 
 - Monitoring:
     - Grafana:
@@ -46,6 +53,12 @@
         namespace: adguard
         app: adguard
         podSelector: app=adguard
+    - RustDesk server:
+        icon: rustdesk.png
+        description: Remote control · 192.168.1.241
+        namespace: rustdesk
+        app: rustdesk
+        podSelector: app=rustdesk
 
 - Bots:
     - Music bot:
