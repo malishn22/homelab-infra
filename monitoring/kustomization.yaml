@@ -18,6 +18,7 @@ resources:
   - k8s/alertmanager.yaml
   - k8s/grafana.yaml
   - k8s/host-agents.yaml
+  - k8s/blackbox-exporter.yaml
   - k8s/httproutes.yaml
 
 # Generated ConfigMaps get a content hash in their name (prometheus-config-7h2k9...). Editing a
@@ -53,6 +54,12 @@ configMapGenerator:
       - grafana/dashboards/host.json
       - grafana/dashboards/spotify-archiver.json
       - grafana/dashboards/system-ci.json
+  - name: blackbox-config
+    namespace: monitoring
+    files: [blackbox/blackbox.yml]
+  - name: mc-net-exporter
+    namespace: monitoring-host
+    files: [mc-net-exporter/mc_net_exporter.py]
   - name: alloy-config
     namespace: monitoring-host
     files: [alloy/config.alloy]

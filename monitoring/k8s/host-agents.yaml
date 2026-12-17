@@ -1,4 +1,4 @@
-# The three agents that read the host. All in monitoring-host (Pod Security: privileged).
+# The four agents that read the host. All in monitoring-host (Pod Security: privileged).
 # DaemonSets: one pod per node - here exactly one, but this is the shape for an agent.
 apiVersion: apps/v1
 kind: DaemonSet
@@ -144,3 +144,47 @@ metadata: {name: alloy, namespace: monitoring-host}
 spec:
   selector: {app: alloy}
   ports: [{name: http, port: 12345, targetPort: http}]
+---
+# Each Minecraft player's connection quality (../mc-net-exporter/mc_net_exporter.py explains how).
+# hostPID + SYS_PTRACE let it see the game server's process, log and network namespace; SYS_ADMIN
+# lets it enter that namespace. Together that is close to root on the host, hence this namespace,
+# no API token, every other capability dropped, and nothing writable.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: mc-net-exporter, namespace: monitoring-host}
+spec:
+  selector: {matchLabels: {app: mc-net-exporter}}
+  template:
+    metadata: {labels: {app: mc-net-exporter}}
+    spec:
+      automountServiceAccountToken: false
+      hostPID: true
+      containers:
+        - name: mc-net-exporter
+          image: python@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7  # 3.13-slim
+          command: ["python3", "-B", "/app/mc_net_exporter.py"]
+          ports: [{name: metrics, containerPort: 9750}]
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"], add: ["SYS_ADMIN", "SYS_PTRACE"]}
+            seccompProfile: {type: RuntimeDefault}
+          readinessProbe:
+            httpGet: {path: /healthz, port: metrics}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: app, mountPath: /app, readOnly: true}
+      volumes:
+        - name: app
+          configMap: {name: mc-net-exporter}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mc-net-exporter, namespace: monitoring-host}
+spec:
+  selector: {app: mc-net-exporter}
+  ports: [{name: metrics, port: 9750, targetPort: metrics}]

@@ -1,0 +1,47 @@
+# Pings the router and the internet, so a bad line at home can be told apart from a player's.
+# Prometheus names the target per scrape (job blackbox-ping in prometheus-k8s.yml).
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: blackbox-exporter, namespace: monitoring}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: blackbox-exporter}}
+  template:
+    metadata: {labels: {app: blackbox-exporter}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+        # Ping normally needs the NET_RAW capability. This lets group 65534 open the kernel's
+        # unprivileged ping sockets instead, inside this pod only.
+        sysctls: [{name: net.ipv4.ping_group_range, value: "65534 65534"}]
+      containers:
+        - name: blackbox-exporter
+          image: prom/blackbox-exporter@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e  # v0.30.0
+          args: ["--config.file=/etc/blackbox/blackbox.yml"]
+          ports: [{name: http, containerPort: 9115}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /-/healthy, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {memory: 64Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/blackbox, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: blackbox-config}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: blackbox-exporter, namespace: monitoring}
+spec:
+  selector: {app: blackbox-exporter}
+  ports: [{name: http, port: 9115, targetPort: http}]

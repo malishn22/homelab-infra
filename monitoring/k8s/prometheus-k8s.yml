@@ -161,3 +161,32 @@ scrape_configs:
     static_configs:
       - targets: ["alertmanager:9093"]
         labels: {app: "alertmanager"}
+
+  # Whose side was it when a player dropped? These two feed "Player connections" on the GHMS
+  # dashboard. Every 5 s, because a bad join can be over in under a minute.
+  #
+  # The blackbox exporter pings whatever ?target= says. The relabelling moves our target into that
+  # parameter, names it by its role, and points the scrape itself at the exporter. `up` only says
+  # the exporter answered; a lost ping is probe_success 0.
+  - job_name: "blackbox-ping"
+    scrape_interval: 5s
+    scrape_timeout: 4s
+    metrics_path: /probe
+    params: {module: [ping]}
+    static_configs:
+      - targets: ["192.168.1.1"]
+        labels: {app: "blackbox_exporter", instance: "router"}
+      - targets: ["8.8.8.8"]
+        labels: {app: "blackbox_exporter", instance: "internet"}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  - job_name: "mc-net"
+    scrape_interval: 5s
+    scrape_timeout: 4s
+    static_configs:
+      - targets: ["mc-net-exporter.monitoring-host:9750"]
+        labels: {app: "mc_net_exporter"}

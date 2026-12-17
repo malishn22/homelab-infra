@@ -23,7 +23,8 @@ kubectl -n monitoring get pods,svc; kubectl -n monitoring-host get pods
   Workloads are in `k8s/`. `k8s/prometheus-k8s.yml` is the cluster version of the Prometheus
   config (targets). Logs are shipped by Grafana Alloy, configured in `alloy/config.alloy`.
 - **Namespaces:** `monitoring` (Prometheus, Loki, Grafana, Alertmanager, kube-state-metrics;
-  non-root) and `monitoring-host` (node-exporter, cAdvisor, Alloy: privileged host access).
+  blackbox-exporter; non-root) and `monitoring-host` (node-exporter, cAdvisor, Alloy,
+  mc-net-exporter: privileged host access).
 - **Hand-made Secrets** (never committed):
   `kubectl -n monitoring create secret generic grafana-admin --from-env-file=<(grep -E '^GF_SECURITY_ADMIN_(USER|PASSWORD)=' .env)`
   and `kubectl -n monitoring create secret generic alertmanager-discord --from-file=discord_url=alertmanager/discord_url --from-file=discord.tmpl=alertmanager/templates/discord.tmpl`.
@@ -84,6 +85,39 @@ Three traps are baked into the dashboard queries — worth knowing before writin
   totals and `device=~"dm-.*"` only for the per-volume breakdown.
 
 - Runs with rootfs access via `--path.rootfs=/host`.
+
+---
+
+### **Player connections** (blackbox-exporter + mc-net-exporter)
+
+When a Minecraft player drops, the server only logs `Disconnected` and the useful numbers vanish
+with the connection. These two record them, so afterwards you can tell whose side it was.
+
+| Exporter | Looks at | Answers |
+|---|---|---|
+| node-exporter | Inside this box: CPU, memory, disks, traffic | Is our machine healthy? |
+| blackbox-exporter (job `blackbox-ping`) | Outwards: pings the router and 8.8.8.8 | Can we reach the internet, and how fast? |
+| mc-net-exporter (job `mc-net`) | Each player's TCP connection | How good is the line to that player? |
+
+**After a drop,** open the GHMS dashboard, row *Player connections*, and look at the minute before it.
+The table under the graphs says how to read them.
+
+- **Data waiting** is the key graph. Low speed with nothing waiting is a player standing still. Low
+  speed with data piling up means the line can't keep up: chunks arrive late and the player falls
+  through the world.
+- It can't tell a player's own line from the route to them, or a normal quit from a game crash.
+- For a live look, type `spark ping --player <name>` or `spark tps` in the GHMS console.
+- `probe_success` is the ping result. `up{job="blackbox-ping"}` only says the exporter answered, so
+  `TargetDown` does **not** fire when the internet is down.
+- `mc_net_exporter_servers` is how many servers it found. Player series exist only while someone is
+  connected, so empty graphs with a value of 1 mean nobody is online.
+- mc-net-exporter needs `hostPID`, `SYS_ADMIN` and `SYS_PTRACE` to look into the game pod, which is
+  close to root on the host. A sidecar in the game pod would need almost nothing, but GHMS creates
+  those pods, so that is a change to GHMS and its admission policy.
+- Players are labelled by name, never by IP.
+
+Config: `blackbox/blackbox.yml`, `mc-net-exporter/mc_net_exporter.py` (its docstring explains how it
+works), `k8s/blackbox-exporter.yaml`, `k8s/host-agents.yaml`.
 
 ---
 
@@ -311,6 +345,10 @@ monitoring/
 │  └─ discord_url.example      # Copy to discord_url (gitignored) with the real webhook
 ├─ promtail/
 │  └─ promtail-config.yml      # Which container logs to tail and how to label them
+├─ blackbox/
+│  └─ blackbox.yml             # Ping module for blackbox-exporter
+├─ mc-net-exporter/
+│  └─ mc_net_exporter.py       # Per-player connection quality
 ├─ grafana/
 │  ├─ provisioning/
 │  │  ├─ datasources/          # Auto-registered Prometheus + Loki datasources
