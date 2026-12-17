@@ -43,6 +43,10 @@ Every manifest is a pinned upstream release saved here unmodified; local changes
   (30 G → `/var/lib/containers`, CRI-O images). `nofail` in fstab, plus `RequiresMountsFor=`
   drop-ins for `crio` and `kubelet`: a broken k8s disk stops only the cluster, never the boot.
 - `/etc/modules-load.d/k8s.conf` (`overlay`, `br_netfilter`) and `/etc/sysctl.d/k8s.conf`.
+- `/etc/modules-load.d/bbr.conf` (`tcp_bbr`) and `/etc/sysctl.d/90-tcp-bbr.conf`
+  (`net.ipv4.tcp_congestion_control = bbr`): `cubic` slows down on every lost packet, which can
+  starve game-server players on a lossy internet path. A pod copies the host's value when its
+  network namespace is created, so pods that were already running keep the old one until recreated.
 - Swap stays on; kubelet runs with `failSwapOn: false`, `swapBehavior: NoSwap`.
 
 ## Memory budget
