@@ -56,6 +56,11 @@ reached on their own ports; a proxy in front of everything returns with the Kube
 - **Rules are YAML in git**, same contract as dashboards: `prometheus/rules/*.yml` for metric
   alerts, `loki/rules/fake/*.yml` for log alerts. Both push to one Alertmanager, which notifies
   a single Discord webhook.
+- **Write alerts for someone who doesn't know the setup, reading on a phone.** Every rule needs
+  `summary` (what happened, one line, becomes the title), `impact` (what it means for me) and `action`
+  (steps, with commands that can be pasted); `dashboard` is an optional Grafana link. How the check
+  works goes in a YAML comment, not in the message. Use `severity: info` for good-to-know alerts: no
+  @mention, no "fixed" message. The layout is `alertmanager/templates/message.tmpl`.
 - **Loki rules need the `fake/` tenant subdirectory.** `auth_enabled: false` means the tenant id
   is the literal `fake`. A rule file one level up is ignored with nothing logged.
 - **The Discord webhook is never in a committed file.** Alertmanager does not expand env vars in
@@ -78,7 +83,7 @@ reached on their own ports; a proxy in front of everything returns with the Kube
 - **(Compose era — the k8s Secret mount handles both of these.) Two more files must exist *and be readable*, and neither is checked at startup.** Both were
   wrong after the 2026-12-04 reinstall, so every alert failed silently until a test caught it:
   `alertmanager/templates/discord.tmpl` (gitignored, copied from `.example` by the user; without it
-  every send fails with `template "discord.name" not defined`), and `alertmanager/discord_url`
+  every send fails with `template "discord.mention" not defined`), and `alertmanager/discord_url`
   must be readable by the container's user, **UID 65534 (`nobody`)**. Keep it owner 1000, group
   65534, mode `640`. A `600` file gives `permission denied` on every send. Both live in the
   bind-mounted directory, so fixing them needs only `docker kill -s HUP alertmanager`, no restart.
@@ -165,7 +170,7 @@ install commands and its caveats. The ones that bite from *this* side of the rep
   Keep both mappings in sync, or panels silently lose pods.
 - **Synthetic alert test, k8s version** (use a NEW alertname each time):
   `kubectl -n monitoring exec deploy/prometheus -- wget -qO- --header='Content-Type: application/json' --post-data='[{"labels":{"alertname":"TestN","severity":"warning"}}]' http://alertmanager:9093/api/v2/alerts`,
-  then read `alertmanager_notifications_total{integration="discord"}` the same way. The webhook URL
+  then read `alertmanager_notifications_total{integration="webhook"}` the same way. The webhook URL
   and template are the Secret `monitoring/alertmanager-discord`. A missing key now stops the pod
   from starting, instead of failing silently at the first alert.
 - **Never stream data out through `docker run`'s stdout without `--log-driver none`.** Docker logs

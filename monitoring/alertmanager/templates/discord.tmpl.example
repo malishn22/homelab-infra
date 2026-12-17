@@ -1,10 +1,7 @@
 {{/*
-  Copy to  discord.tmpl  (drop the .example) and fill in the two values.
+  Copy to  discord.tmpl  (drop the .example) and fill in the value.
   discord.tmpl is gitignored — this repo is public.
 */}}
-
-{{/* What the alert greets you as, e.g. Mali */}}
-{{ define "discord.name" }}YOUR_NAME{{ end }}
 
 {{/*
   Your numeric Discord user id — just the digits, nothing around them.

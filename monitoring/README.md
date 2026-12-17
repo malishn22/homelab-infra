@@ -19,7 +19,7 @@ kubectl -n monitoring get pods,svc; kubectl -n monitoring-host get pods
 | Alertmanager, Loki | in-cluster only (`alertmanager:9093`, `loki:3100`) |
 
 - **Layout:** `kustomization.yaml` (here, so it can read the existing files) turns
-  `prometheus/rules/`, `loki/`, `alertmanager/alertmanager.yml` and `grafana/` into ConfigMaps.
+  `prometheus/rules/`, `loki/`, `alertmanager/` (config and message layout) and `grafana/` into ConfigMaps.
   Workloads are in `k8s/`. `k8s/prometheus-k8s.yml` is the cluster version of the Prometheus
   config (targets). Logs are shipped by Grafana Alloy, configured in `alloy/config.alloy`.
 - **Namespaces:** `monitoring` (Prometheus, Loki, Grafana, Alertmanager, kube-state-metrics;
@@ -105,6 +105,9 @@ The table under the graphs says how to read them.
 - **Data waiting** is the key graph. Low speed with nothing waiting is a player standing still. Low
   speed with data piling up means the line can't keep up: chunks arrive late and the player falls
   through the world.
+- **Alerts:** `PlayerLineBad` (blue) (data stuck and under 1.5 Mbit/s for 20 s) says whether our internet
+  looked bad at the same time; `HomeInternetBad` (yellow) watches our own line. The player limits are first
+  guesses: tune them in `prometheus/rules/homelab.yml` after a few real drops.
 - It can't tell a player's own line from the route to them, or a normal quit from a game crash.
 - For a live look, type `spark ping --player <name>` or `spark tps` in the GHMS console.
 - `probe_success` is the ping result. `up{job="blackbox-ping"}` only says the exporter answered, so
@@ -234,6 +237,21 @@ so the secret is supplied with `webhook_url_file` rather than being written into
 > name resolution is unaffected, because Docker keeps its embedded resolver at `127.0.0.11` on
 > user-defined networks and treats these only as upstream forwarders.
 
+**What a message looks like.** Each one says what happened (the title), what it means and what to
+do, with a link to the graphs when there is one.
+
+| Line on the left | `severity` | Meaning | @mention | "Fixed" message |
+|---|---|---|---|---|
+| Red | `critical` | Broken, look now | yes | yes, green, without a mention |
+| Yellow | `warning` | Needs attention, not urgent | yes | yes, green, without a mention |
+| Blue | `info` | Good to know | no | no |
+
+The layout is `alertmanager/templates/message.tmpl`; the words come from each rule's `summary`,
+`impact`, `action` and optional `dashboard` annotations. They are sent through
+`webhook_configs` with Discord's own format as `payload`, because `discord_configs` can't set the
+colour. Read the TRAP note in `message.tmpl` before changing it: a text with a colon in it can turn
+into broken data that Discord rejects.
+
 **Prove delivery** by pushing a synthetic alert straight into Alertmanager. This touches no
 running service and needs no rule to fire:
 
@@ -254,7 +272,7 @@ successful notifications. To check whether anything was actually delivered, read
 instead:
 
 ```bash
-docker exec prometheus wget -qO- http://alertmanager:9093/metrics | grep -E 'alertmanager_notifications_(total|failed_total)\{integration="discord"'
+docker exec prometheus wget -qO- http://alertmanager:9093/metrics | grep -E 'alertmanager_notifications_(total|failed_total)\{integration="webhook"'
 ```
 
 `notifications_total` up and `failed_total` at zero means it sent. If `failed_total` is
@@ -342,6 +360,7 @@ monitoring/
 │  └─ rules/fake/              # Log alert rules — 'fake' is the tenant id, required          # Loki storage + retention config
 ├─ alertmanager/
 │  ├─ alertmanager.yml         # Routing + Discord receiver
+│  ├─ templates/message.tmpl   # Layout of every Discord message
 │  └─ discord_url.example      # Copy to discord_url (gitignored) with the real webhook
 ├─ promtail/
 │  └─ promtail-config.yml      # Which container logs to tail and how to label them

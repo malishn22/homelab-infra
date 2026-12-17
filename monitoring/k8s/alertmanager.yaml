@@ -57,7 +57,7 @@ spec:
         - name: data
           persistentVolumeClaim: {claimName: alertmanager-data}
         # A projected volume merges several sources into one directory - here the exact layout
-        # alertmanager.yml expects: the config (ConfigMap, from git) next to the two personal
+        # alertmanager.yml expects: the config and message layout (ConfigMap, from git) next to the two personal
         # files (Secret, never in git): the webhook URL and the template with name + Discord id.
         # A missing Secret key fails the pod at start, unlike Compose, where a missing
         # discord_url only surfaced at the first alert.
@@ -66,7 +66,9 @@ spec:
             sources:
               - configMap:
                   name: alertmanager-config
-                  items: [{key: alertmanager.yml, path: alertmanager.yml}]
+                  items:
+                    - {key: alertmanager.yml, path: alertmanager.yml}
+                    - {key: message.tmpl, path: templates/message.tmpl}
               - secret:
                   name: alertmanager-discord
                   items:

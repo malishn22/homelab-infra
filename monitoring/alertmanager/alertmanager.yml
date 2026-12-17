@@ -24,7 +24,8 @@ global:
   # generous headroom.
   resolve_timeout: 5m
 
-# Your name and Discord id, kept out of this public repo. Copy
+# message.tmpl (the layout) is in git. discord.tmpl is your Discord id, kept out of
+# this public repo. Copy
 # templates/discord.tmpl.example to templates/discord.tmpl and fill it in —
 # REQUIRED, same as discord_url. The .example is not matched by *.tmpl.
 templates:
@@ -34,7 +35,8 @@ route:
   receiver: discord
   # Group by the alert and the job it came from, so a single exporter dying does
   # not fan out into one Discord message per series.
-  group_by: ['alertname', 'job']
+  # player: so two players with a bad line get a message each. Other alerts don't have that label.
+  group_by: ['alertname', 'job', 'player']
   # Wait this long for other alerts in the same group before sending the first
   # notification — turns a burst into one message.
   group_wait: 30s
@@ -49,26 +51,46 @@ route:
   # out by opening a dashboard. Set this to 12h (2h for critical) to get a reminder
   # for anything still broken later.
   repeat_interval: 8760h
+  routes:
+    - receiver: discord-quiet
+      matchers: ['severity="info"']
+      # PlayerLineBad is only true for about a minute when the player drops. Don't sit on it.
+      group_wait: 10s
 
 receivers:
+  # Both send Discord's own message format through the generic webhook sender, because
+  # discord_configs can't set the colour of the line on the left (it only does red and green).
+  # Colour, title and message are in templates/message.tmpl, in git. READ ITS "TRAP" before
+  # putting any other alert text in a payload. The Discord id comes from templates/discord.tmpl.
   - name: discord
-    discord_configs:
-      - webhook_url_file: /etc/alertmanager/discord_url
+    webhook_configs:
+      - url_file: /etc/alertmanager/discord_url
         # Send the "resolved" message too — otherwise a fixed problem stays
         # visually unresolved in the channel and trains you to distrust it.
         send_resolved: true
-        # The @-mention goes in `content` — Discord only notifies for a mention in the
-        # message body, not for one inside an embed.
-        #
-        # The <@ > wrapper is Discord's own mention format and lives here, not in
-        # templates/discord.tmpl, so that file only ever holds the bare numeric id.
-        content: '<@{{ template "discord.mention" . }}>'
-        # The greeting goes inside the embed. discord.default.message is
-        # Alertmanager's built-in body; composing with it keeps the standard
-        # firing/resolved formatting instead of reinventing it.
-        message: |-
-          Heyo {{ template "discord.name" . }}
-          {{ template "discord.default.message" . }}
+        payload:
+          # The @-mention goes in `content` — Discord only notifies for a mention in the
+          # message body, not for one inside an embed. Only when something is wrong: good
+          # news doesn't need to make a phone buzz.
+          #
+          # The <@ > wrapper is Discord's own mention format and lives here, not in
+          # templates/discord.tmpl, so that file only ever holds the bare numeric id.
+          content: '{{ if eq .Status "firing" }}<@{{ template "discord.mention" . }}>{{ end }}'
+          embeds:
+            - title: '{{ template "homelab.title" . }}'
+              description: '{{ template "homelab.message" . }}'
+              color: '{{ template "homelab.colour" . }}'
+
+  # severity=info: good to know, so no @mention and no "fixed" message.
+  - name: discord-quiet
+    webhook_configs:
+      - url_file: /etc/alertmanager/discord_url
+        send_resolved: false
+        payload:
+          embeds:
+            - title: '{{ template "homelab.title" . }}'
+              description: '{{ template "homelab.message" . }}'
+              color: '{{ template "homelab.colour" . }}'
 
 inhibit_rules:
   # If something is already critical, do not also send the warning-level alert

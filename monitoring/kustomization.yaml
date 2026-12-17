@@ -39,7 +39,9 @@ configMapGenerator:
     files: [loki/rules/fake/rules.yml]
   - name: alertmanager-config
     namespace: monitoring
-    files: [alertmanager/alertmanager.yml]
+    files:
+      - alertmanager/alertmanager.yml
+      - alertmanager/templates/message.tmpl
   - name: grafana-datasources
     namespace: monitoring
     files: [grafana/provisioning/datasources/datasource.yml]

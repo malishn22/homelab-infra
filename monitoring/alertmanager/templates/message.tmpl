@@ -1,0 +1,58 @@
+{{/*
+  The Discord message: what happened, what it means, what to do. The text comes from each rule's
+  annotations (summary, impact, action, dashboard), see prometheus/rules/homelab.yml.
+  Nothing personal in here; the Discord id to mention lives in discord.tmpl (gitignored).
+
+  TRAP: Alertmanager reads every rendered payload string as YAML, to turn "123" into a number.
+  "Backup failed: disk full" would become {"Backup failed": "disk full"}, and Discord would reject
+  the alert. A text starting with ** can't be read as YAML, so it stays text. Keep title and
+  message starting with ** whenever they hold text from an alert.
+*/}}
+
+{{/* The colour of the line down the left side, as the decimal number Discord wants. */}}
+{{ define "homelab.colour" -}}
+{{ if eq .Status "resolved" }}3066993{{/* green */}}
+{{- else }}{{ with index .Alerts.Firing 0 -}}
+{{ if eq .Labels.severity "critical" }}15158332{{/* red */}}
+{{- else if eq .Labels.severity "info" }}3447003{{/* blue */}}
+{{- else }}15844367{{/* yellow */}}{{ end }}
+{{- end }}{{ end }}
+{{- end }}
+
+{{/* One alert's headline. Falls back to the alert's name for a rule without a summary. */}}
+{{ define "homelab.headline" -}}
+{{ if .Annotations.summary }}{{ .Annotations.summary }}{{ else }}{{ .Labels.alertname }}{{ end }}
+{{- end }}
+
+{{ define "homelab.title" -}}
+{{ if eq .Status "resolved" -}}
+**Fixed: {{ if eq (len .Alerts) 1 }}{{ template "homelab.headline" index .Alerts 0 }}{{ else }}{{ len .Alerts }} problems{{ end }}**
+{{- else -}}
+**{{ if eq (len .Alerts.Firing) 1 }}{{ template "homelab.headline" index .Alerts.Firing 0 }}{{ else }}{{ len .Alerts.Firing }} similar problems{{ end }}**
+{{- end }}
+{{- end }}
+
+{{/* Discord refuses a text over 4096 characters, so a big group shows its first 4 in full. */}}
+{{ define "homelab.message" -}}
+{{ $many := gt (len .Alerts.Firing) 1 -}}
+{{ range $i, $alert := .Alerts.Firing }}{{ if lt $i 4 -}}
+{{ if $many }}**__{{ template "homelab.headline" . }}__**
+{{ end -}}
+{{ with .Annotations.impact }}**What it means**
+{{ . }}
+
+{{ end -}}
+{{ with .Annotations.action }}**What to do**
+{{ . }}
+
+{{ end -}}
+{{ with .Annotations.dashboard }}**Look here:** [open the graphs]({{ . }})
+
+{{ end -}}
+{{ else if eq $i 4 }}...and more like these. See them all at https://prometheus.internal/alerts
+
+{{ end }}{{ end -}}
+{{ range $i, $alert := .Alerts.Resolved }}{{ if lt $i 6 -}}
+{{ if gt (len $.Alerts) 1 }}**Fixed:** {{ template "homelab.headline" . }}. {{ end }}It lasted {{ (.EndsAt.Sub .StartsAt).Seconds | humanizeDuration }}.
+{{ end }}{{ end -}}
+{{- end }}

@@ -5,7 +5,19 @@
 # cAdvisor queries, the fstype/mountpoint filter on filesystems, percent-of-host
 # rather than percent-of-limit (nothing on this host sets a container limit).
 #
-# Check with:  monitoring/prometheus/promtool check rules monitoring/prometheus/rules/*.yml
+# The wording is for someone who doesn't know the setup, reading on a phone. Every rule has:
+#   summary    what happened, in one line (the message title)
+#   impact     what it means for me
+#   action     what to do, in steps, with commands that can be pasted
+#   dashboard  optional Grafana link
+# How a check works belongs in a comment here, not in the message. The layout is
+# alertmanager/templates/message.tmpl.
+#
+# severity: critical = broken, look now; warning = needs attention; info = good to know, sent
+# without an @mention and without a "fixed" message.
+#
+# Check with (from monitoring/):
+#   kubectl -n monitoring exec -i deploy/prometheus -- promtool check rules < prometheus/rules/homelab.yml
 
 groups:
   - name: availability
@@ -16,13 +28,17 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: 'Prometheus cannot scrape {{ $labels.job }} ({{ $labels.instance }})'
-          description: >-
-            Scraping has failed for 5 minutes. Every dashboard panel fed by this job is now
-            stale: an empty graph means blind, not calm. Most targets are pods: find them with
-            `kubectl get pods -A | grep -v Running` and read `kubectl -n <ns> logs <pod>`
-            (only ghms is still Docker: `docker ps`). If the job is cadvisor, the Containers
-            and System Services dashboards are both affected; if node, Host Machine is.
+          summary: >-
+            Monitoring lost contact with {{ $labels.job }}
+          impact: >-
+            We've had no numbers from it for 5 minutes. It may be down, or only its monitoring may be.
+            Its graphs are frozen or empty, and alerts that depend on it can't fire.
+          action: |-
+            See if anything isn't running:
+            `kubectl get pods -A | grep -v -E 'Running|Completed'`
+            Then read that pod's log:
+            `kubectl -n <namespace> logs <pod>`
+            Address that stopped answering: `{{ $labels.instance }}`
 
   - name: containers
     rules:
@@ -34,24 +50,35 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: 'Container {{ $labels.name }} was OOM-killed'
-          description: >-
-            The kernel killed a process in this container for running the host out of memory.
-            Nothing on this box sets a memory limit, so the victim is chosen by heuristic and
-            may not be the container that actually leaked — check Host Machine memory around
-            this time before blaming {{ $labels.name }}.
+          summary: >-
+            {{ $labels.name }} ran out of memory and was killed
+          impact: >-
+            Something inside it was stopped to free memory. It may have restarted by itself, but it was
+            interrupted.
+          action: |-
+            Check that it's running again:
+            `kubectl get pods -A`
+            If this keeps happening, it needs a higher memory limit or it has a leak. Look at its memory graph.
+          dashboard: https://grafana.internal/d/homelab-containers
 
+      # A redeploy creates a new container id and doesn't count, so this is a real crash loop.
       - alert: ContainerCrashLooping
         expr: changes(container_start_time_seconds{name!=""}[15m]) > 2
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: 'Container {{ $labels.name }} has restarted repeatedly'
-          description: >-
-            More than two restarts in 15 minutes. Note a redeploy creates a NEW container id
-            and would not trigger this, so it is a genuine crashloop rather than a deploy.
-            Start with `docker logs --tail 100 {{ $labels.name }}`.
+          summary: >-
+            {{ $labels.name }} keeps crashing
+          impact: >-
+            It restarted more than twice in 15 minutes, so it probably isn't working. This isn't a
+            normal update.
+          action: |-
+            Find the pod with the high restart count:
+            `kubectl get pods -A`
+            Then read what it said before it crashed:
+            `kubectl -n <namespace> logs <pod> --previous`
+          dashboard: https://grafana.internal/d/homelab-containers
 
   # Kubernetes, from kube-state-metrics (k8s/kube-state-metrics, scraped as job kube-state-metrics).
   # Pods share a fixed budget (~5.7 GiB allocatable, see k8s/kubeadm-config.yaml) and are evicted
@@ -71,12 +98,16 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: 'Pod {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) was OOM-killed'
-          description: >-
-            The container hit its own memory limit. Unlike a Docker OOM on this box, the limit is
-            explicit, so the victim is the container that actually grew. Raise its
-            resources.limits.memory in the manifest, or find the leak:
-            `kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}`.
+          summary: >-
+            {{ $labels.container }} hit its memory limit and was killed
+          impact: >-
+            It used more memory than it's allowed. Kubernetes usually restarts it, but whatever it was
+            doing was interrupted.
+          action: |-
+            Check whether it's back:
+            `kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}`
+            If this keeps happening, raise `resources.limits.memory` in its manifest or look for a leak.
+          dashboard: https://grafana.internal/d/homelab-containers
 
       # A Job that ran out of retries (backoffLimit) or hit activeDeadlineSeconds - in practice the
       # spotify-archiver CronJobs. Stays firing while the failed Job is kept (2 days there, by
@@ -87,12 +118,16 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'Job {{ $labels.namespace }}/{{ $labels.job_name }} failed'
-          description: >-
-            Read why with `kubectl -n {{ $labels.namespace }} logs job/{{ $labels.job_name }}`.
-            Re-run a CronJob by hand with
-            `kubectl -n {{ $labels.namespace }} create job --from=cronjob/<name> <name>-manual`.
-            Delete the failed Job once handled to resolve this alert.
+          summary: >-
+            A scheduled job failed: {{ reReplaceAll "-[0-9]+$" "" $labels.job_name }}
+          impact: >-
+            This run didn't finish, so its work wasn't done this time. Other apps aren't affected.
+          action: |-
+            Not urgent. See why:
+            `kubectl -n {{ $labels.namespace }} logs job/{{ $labels.job_name }}`
+            Run it again:
+            `kubectl -n {{ $labels.namespace }} create job --from=cronjob/{{ reReplaceAll "-[0-9]+$" "" $labels.job_name }} manual-{{ $labels.job_name }}`
+            This alert clears once the failed job is deleted.
 
       # The quiet twin of KubeJobFailed: the CronJob never started a Job at all (suspended,
       # controller down, box off past startingDeadlineSeconds), so nothing failed to alert on.
@@ -107,12 +142,15 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} has not succeeded in {{ $value | humanizeDuration }}'
-          description: >-
-            Check it isn't suspended and when it last ran:
-            `kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}`.
-            Run it by hand with
-            `kubectl -n {{ $labels.namespace }} create job --from=cronjob/{{ $labels.cronjob }} {{ $labels.cronjob }}-manual`.
+          summary: >-
+            A scheduled job hasn't worked lately: {{ $labels.cronjob }}
+          impact: >-
+            Its last successful run was {{ $value | humanizeDuration }} ago, longer than it should be. Its data is getting old.
+          action: |-
+            See whether it's suspended and when it last ran:
+            `kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}`
+            Run it now:
+            `kubectl -n {{ $labels.namespace }} create job --from=cronjob/{{ $labels.cronjob }} {{ $labels.cronjob }}-manual`
 
       # KubeCronJobMissed for weekly CronJobs: 8 days = one missed weekly run plus a day of slack.
       # A new spotify-* CronJob must be added here: the rule above leaves them all out.
@@ -122,12 +160,15 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'Weekly CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} has not succeeded in {{ $value | humanizeDuration }}'
-          description: >-
-            Check it isn't suspended and when it last ran:
-            `kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}`.
-            Run it by hand with
-            `kubectl -n {{ $labels.namespace }} create job --from=cronjob/{{ $labels.cronjob }} {{ $labels.cronjob }}-manual`.
+          summary: >-
+            A weekly job hasn't worked lately: {{ $labels.cronjob }}
+          impact: >-
+            Its last successful run was {{ $value | humanizeDuration }} ago, so it missed a week. Its data is getting old.
+          action: |-
+            See whether it's suspended and when it last ran:
+            `kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}`
+            Run it now:
+            `kubectl -n {{ $labels.namespace }} create job --from=cronjob/{{ $labels.cronjob }} {{ $labels.cronjob }}-manual`
 
       # The kubelet stopped reporting healthy (crashed, CRI-O down, disk/PID pressure). Pods keep
       # running for a while, which is why Prometheus can still send this. A whole-box death can't
@@ -138,11 +179,17 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: 'Node {{ $labels.node }} is NotReady'
-          description: >-
-            Nothing new will be scheduled and pods may be evicted. Check
-            `kubectl describe node {{ $labels.node }}` (Conditions), then
-            `systemctl status kubelet crio` and `journalctl -u kubelet -n 100`.
+          summary: >-
+            Kubernetes has stopped working properly on this box
+          impact: >-
+            Running apps may keep going for a while, but nothing new can start, and apps may be shut
+            down.
+          action: |-
+            See what it complains about (look for Conditions):
+            `kubectl describe node {{ $labels.node }}`
+            Then check its two main services:
+            `systemctl status kubelet crio`
+          dashboard: https://grafana.internal/d/homelab-host
 
       # AdGuard is the LAN's DNS: when it's down, every device that uses it loses names (and so
       # the internet). The host itself doesn't use it, so the cluster can always recover.
@@ -152,11 +199,16 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: 'AdGuard (LAN DNS at 192.168.1.244) has no ready pod'
-          description: >-
-            Devices using it can't resolve anything. Check `kubectl -n adguard get pods` and
-            `kubectl -n adguard logs deploy/adguard`. Quick escape: set the router's DHCP DNS back
-            to automatic (infra/adguard/README.md).
+          summary: >-
+            AdGuard is down: home devices may lose the internet
+          impact: >-
+            AdGuard is the phone book that turns names into addresses. Devices using it can't open
+            websites or `.internal` pages until it's back.
+          action: |-
+            See what's wrong:
+            `kubectl -n adguard get pods`
+            `kubectl -n adguard logs deploy/adguard`
+            Need internet right now? Set the router's DNS back to automatic (steps in `infra/adguard/README.md`).
 
       # Remote access to my devices. The waker counts too: without it the PC can't be turned on
       # remotely. 5m because every push to the remote-hub repo makes CI restart the hub and the
@@ -167,11 +219,14 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'Remote access: {{ $labels.namespace }}/{{ $labels.deployment }} has no ready pod'
-          description: >-
-            rustdesk connects the devices, hub is the page at https://remote.internal, waker turns
-            the PC on. Check `kubectl -n {{ $labels.namespace }} get pods` and
-            `kubectl -n {{ $labels.namespace }} logs deploy/{{ $labels.deployment }} --all-containers`.
+          summary: >-
+            Remote access isn't fully working: {{ $labels.deployment }} is down
+          impact: >-
+            {{ if eq $labels.deployment "rustdesk" }}You may not be able to connect to your devices from outside.{{ else if eq $labels.deployment "waker" }}You can't turn the PC on remotely.{{ else }}The page at https://remote.internal isn't available.{{ end }}
+          action: |-
+            See what's wrong:
+            `kubectl -n {{ $labels.namespace }} get pods`
+            `kubectl -n {{ $labels.namespace }} logs deploy/{{ $labels.deployment }} --all-containers`
 
       - alert: KubePodEvicted
         expr: kube_pod_status_reason{reason="Evicted"} == 1
@@ -179,12 +234,18 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'Pod {{ $labels.namespace }}/{{ $labels.pod }} was evicted'
-          description: >-
-            kubelet removed this pod to protect the node, usually because host memory dropped
-            below evictionHard (1 GiB available), most likely a Docker game server growing. The
-            controller recreates it if there is room. The evicted pod object stays until deleted:
-            `kubectl -n {{ $labels.namespace }} get pods --field-selector=status.phase=Failed`.
+          summary: >-
+            {{ $labels.pod }} was shut down to free up resources
+          impact: >-
+            The box was running low, usually on memory, so Kubernetes stopped this app to protect the
+            rest. It starts again by itself if there's room.
+          action: |-
+            Check that a new copy is running:
+            `kubectl -n {{ $labels.namespace }} get pods`
+            Often a game server is using a lot of memory. Stop one you don't need in GHMS.
+            This alert clears once the old pod is deleted:
+            `kubectl -n {{ $labels.namespace }} delete pod {{ $labels.pod }}`
+          dashboard: https://grafana.internal/d/homelab-host
 
       - alert: KubeNodeMemoryPressure
         expr: kube_node_status_condition{condition="MemoryPressure", status="true"} == 1
@@ -192,13 +253,18 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'Node {{ $labels.node }} reports MemoryPressure'
-          description: >-
-            kubelet sees less than 1 GiB available on the whole host and is evicting pods. Check
-            the Host Machine dashboard and which game servers are running in GHMS.
+          summary: >-
+            The box is almost out of memory
+          impact: >-
+            Less than 1 GB is free, and Kubernetes is shutting apps down to cope.
+          action: |-
+            Stop a game server you don't need in GHMS, then see what's using the memory on the dashboard.
+          dashboard: https://grafana.internal/d/homelab-host
 
   - name: capacity
     rules:
+      # Filled once before (CI image churn). It showed up as application 500s and a Grafana login
+      # loop, not as an obvious disk error.
       - alert: VarFillingUp
         expr: >-
           100 * (1 - node_filesystem_avail_bytes{job="node", mountpoint="/var"}
@@ -207,13 +273,16 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: '/var is {{ $value | printf "%.0f" }}% full'
-          description: >-
-            /var holds /var/lib/docker — images, build cache, named volumes and container
-            logs. This filled once before and surfaced as application 500s and a Grafana
-            login loop rather than an obvious disk error. Run
-            ~/homelab/infra/scripts/docker-cleanup.sh, and check the Host Machine filesystem
-            trend panel to see whether CI churn is outpacing the weekly prune.
+          summary: >-
+            The /var disk is {{ $value | printf "%.0f" }}% full
+          impact: >-
+            It holds Docker's images and system logs. If it fills up, programs can't save data and fail
+            in odd ways.
+          action: |-
+            Clean up old Docker images:
+            `~/homelab/infra/scripts/docker-cleanup.sh`
+            Then check on the dashboard that it went down.
+          dashboard: https://grafana.internal/d/homelab-host
 
       # The PVs (local-path). PVC sizes are NOT enforced, so one runaway app can fill the whole LV;
       # kubelet doesn't watch this filesystem, so nothing evicts - writes just start failing.
@@ -225,11 +294,17 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: '/var/lib/k8s-data (PersistentVolumes) is {{ $value | printf "%.0f" }}% full'
-          description: >-
-            Find the PVC that grew: `sudo du -sh /var/lib/k8s-data/*` (directories are named
-            pvc-<uid>_<namespace>_<claim>). Grow the LV online with
-            `sudo lvextend -r -L +10G vg0/k8s-data`.
+          summary: >-
+            The app data disk is {{ $value | printf "%.0f" }}% full
+          impact: >-
+            It holds the saved data of your Kubernetes apps. If it fills up, they can't save anything
+            and start failing.
+          action: |-
+            See which app grew:
+            `sudo du -sh /var/lib/k8s-data/*`
+            Give it 10 GB more, with everything still running:
+            `sudo lvextend -r -L +10G vg0/k8s-data`
+          dashboard: https://grafana.internal/d/homelab-host
 
       # CRI-O's images = kubelet's imagefs. kubelet image GC starts at 85% and evictionHard
       # (imagefs.available 15%) evicts pods at the same point, so warn well before.
@@ -241,11 +316,16 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: '/var/lib/containers (CRI-O images) is {{ $value | printf "%.0f" }}% full'
-          description: >-
-            At 85% kubelet garbage-collects images and starts evicting pods. See what's stored
-            with `sudo crictl images`, remove unused ones with `sudo crictl rmi --prune`, or
-            grow the LV with `sudo lvextend -r -L +10G vg0/k8s-runtime`.
+          summary: >-
+            The app images disk is {{ $value | printf "%.0f" }}% full
+          impact: >-
+            Nothing is broken yet. At 85%, Kubernetes starts deleting images and shutting apps down.
+          action: |-
+            Remove images nothing uses:
+            `sudo crictl rmi --prune`
+            Or give it 10 GB more:
+            `sudo lvextend -r -L +10G vg0/k8s-runtime`
+          dashboard: https://grafana.internal/d/homelab-host
 
       # A single host cannot alert about its own death - monitoring dies with it. This is the
       # next best thing: a message within minutes of coming back, so an outage never goes
@@ -256,13 +336,17 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'The host rebooted {{ $value | humanizeDuration }} ago'
-          description: >-
-            Unplanned? Check what happened before it went down with `journalctl -b -1 -e`
-            (a crash or power loss shows as "crash" in `last -x reboot`). Everything should
-            recover on its own: LUKS unlocks via TPM, the k8s LVs mount, pods restart, and a
-            missed nightly sync catches up within 6 h.
+          summary: >-
+            The box restarted
+          impact: >-
+            It's back on, and everything should start again by itself within a few minutes. Anyone
+            playing was disconnected.
+          action: |-
+            Did you restart it? Then ignore this. If not, see what happened just before:
+            `sudo journalctl -b -1 -e`
+          dashboard: https://grafana.internal/d/homelab-host
 
+      # Measured against MemAvailable, so page cache and reclaimable slab don't count as used.
       - alert: HostMemoryPressure
         expr: >-
           100 * (1 - node_memory_MemAvailable_bytes{job="node"}
@@ -271,12 +355,14 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'Host memory {{ $value | printf "%.0f" }}% used'
-          description: >-
-            Measured against MemAvailable, so page cache and reclaimable slab are already
-            excluded — this is real pressure. With no container memory limits set, sustained
-            time here ends in an OOM kill of something arbitrary. Check the Containers
-            dashboard for which container is growing.
+          summary: >-
+            The box is using {{ $value | printf "%.0f" }}% of its memory
+          impact: >-
+            It's been above 90% for 10 minutes. If it runs out, something gets killed, and it may not be
+            the cause.
+          action: |-
+            See what's growing on the dashboard. The quickest fix is usually stopping a game server you don't need in GHMS.
+          dashboard: https://grafana.internal/d/homelab-containers
 
   # cert-manager's own metrics (job cert-manager). The *.internal certificate lives 90 days and
   # renews 30 days before expiry, so under 21 days left means renewal has been failing for over a
@@ -290,12 +376,15 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in {{ $value | humanizeDuration }}'
-          description: >-
-            Renewal should have happened at 30 days. See why it didn't:
-            `kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}` and
-            `kubectl -n cert-manager logs deploy/cert-manager --tail 100`. When it expires, every
-            .internal page shows a certificate error.
+          summary: >-
+            The HTTPS certificate {{ $labels.name }} expires in {{ $value | humanizeDuration }}
+          impact: >-
+            It should have renewed by itself already. If it expires, pages using it show a security
+            warning.
+          action: |-
+            See why it didn't renew:
+            `kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}`
+            `kubectl -n cert-manager logs deploy/cert-manager --tail 100`
 
       - alert: CertificateNotReady
         expr: certmanager_certificate_ready_status{condition="True"} == 0
@@ -303,10 +392,13 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'Certificate {{ $labels.namespace }}/{{ $labels.name }} is not Ready'
-          description: >-
-            cert-manager can't issue or renew it (issuer {{ $labels.issuer_name }}). Read the
-            events: `kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}`.
+          summary: >-
+            The HTTPS certificate {{ $labels.name }} can't be created or renewed
+          impact: >-
+            Pages using it may show a security warning, now or once the old certificate runs out.
+          action: |-
+            Read the events at the bottom:
+            `kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}`
 
       # The home CA itself was made by hand (openssl), so no metric knows its expiry: the date is
       # written here. 1836647555 = 2028-03-14 11:52:35 UTC, the CA's notAfter
@@ -319,11 +411,13 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'The home CA expires in {{ $value | humanizeDuration }}'
-          description: >-
-            Every .internal certificate stops working when "Homelab Local CA" expires. Renew it
-            and re-trust it on every device: runbook in infra/k8s/README.md ("Renewing the home
-            CA"), then update the date in this rule.
+          summary: >-
+            Your home certificate authority expires in {{ $value | humanizeDuration }}
+          impact: >-
+            It signs every `.internal` page's certificate. Once it expires, all of them show a security
+            warning on every device.
+          action: |-
+            Set aside some time: renew it and trust the new one on each device. Steps are in `infra/k8s/README.md` under "Renewing the home CA".
 
   # The nightly restic backup (scripts/k8s-backup.sh). It writes its result to node-exporter's
   # textfile collector, so a failure and a run that never happened both become visible.
@@ -335,10 +429,16 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: 'The nightly backup failed'
-          description: >-
-            Read why with `journalctl -u k8s-backup -n 100`. Re-run it with
-            `sudo systemctl start k8s-backup` once fixed; this resolves on the next success.
+          summary: >-
+            Last night's backup failed
+          impact: >-
+            Your apps still work, but there's no fresh copy of their data from last night. Older backups
+            should still be there.
+          action: |-
+            See why:
+            `sudo journalctl -u k8s-backup -n 100`
+            Once fixed, run it again:
+            `sudo systemctl start k8s-backup`
 
       # Catches what the alert above can't: the timer never fired (disabled, box off at 03:30
       # and Persistent didn't catch up, script deleted). 26 h = one missed night plus slack.
@@ -350,7 +450,70 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'No successful backup in over 26 hours'
-          description: >-
-            Check the timer with `systemctl list-timers k8s-backup.timer` and the last run
-            with `journalctl -u k8s-backup -n 50`.
+          summary: >-
+            No successful backup for over 26 hours
+          impact: >-
+            The nightly backup was missed or didn't finish. If something breaks now, you'd lose more
+            than a day of changes.
+          action: |-
+            Check when it's due and what happened last time:
+            `systemctl list-timers k8s-backup.timer`
+            `sudo journalctl -u k8s-backup -n 50`
+            Run it now:
+            `sudo systemctl start k8s-backup`
+
+  # Fed by blackbox-exporter and mc-net-exporter (see README.md, "Player connections").
+  - name: connections
+    rules:
+      # Normal is no loss and about 26 ms; a full upload pushes the ping to about 100 ms.
+      # When the internet is fully down Discord can't be reached either, so this arrives late or, for a
+      # short outage, never. max by (instance) gives both halves the same labels, so moving from slow to
+      # lossy doesn't look like a new alert.
+      - alert: HomeInternetBad
+        expr: >-
+          max by (instance) (
+            1 - avg_over_time(probe_success{job="blackbox-ping", instance="internet"}[1m]) > 0.2
+          )
+          or
+          max by (instance) (
+            avg_over_time(probe_icmp_duration_seconds{job="blackbox-ping", instance="internet", phase="rtt"}[1m]) > 0.1
+          )
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            Our home internet is having problems
+          impact: >-
+            It's been slow or losing data for at least 3 minutes. Players may lag or drop, and it's
+            probably on our side.
+          action: |-
+            Check whether something at home is uploading a lot (cloud backup, streaming, torrents) and pause it.
+            If nothing is, restart the router. If that doesn't help, it's probably the internet provider.
+          dashboard: https://grafana.internal/d/adgk9fc?from=now-30m
+
+      # Data stuck in the queue (over 128 KB) AND little getting through (under 1.5 Mbit/s), for 20 s.
+      # Both are needed: a healthy join also queues data, but moves 5-8 Mbit/s, and a player standing
+      # still is slow with nothing queued. The limits are first guesses from 2026-12-17; tune them.
+      # The [1m:5s] subquery remembers it for a minute, because a dropped player's series is gone before
+      # the next evaluation. keep_firing_for makes one bad spell one message.
+      - alert: PlayerLineBad
+        expr: >-
+          max_over_time((
+            min_over_time(mc_player_unsent_bytes[20s]) > 128 * 1024
+            and count_over_time(mc_player_unsent_bytes[20s]) >= 4
+            and rate(mc_player_sent_bytes_total[20s]) * 8 < 1.5e6
+          )[1m:5s])
+        for: 0m
+        keep_firing_for: 10m
+        labels:
+          severity: info
+        annotations:
+          summary: >-
+            {{ $labels.player }}'s connection can't keep up
+          impact: >-
+            The game world is reaching them too slowly, so they may lag, fall through the ground or drop. {{ if query "1 - avg_over_time(probe_success{job='blackbox-ping', instance='internet'}[1m]) > 0.1 or avg_over_time(probe_icmp_duration_seconds{job='blackbox-ping', instance='internet', phase='rtt'}[1m]) > 0.06" }}**Our internet looks bad too, so it's probably our side.**{{ else if query "count_over_time(probe_success{job='blackbox-ping', instance='internet'}[1m])" }}**Our internet looks fine, so it's probably their side** (or the route to them).{{ else }}We couldn't check our own internet, so we can't say whose side it is.{{ end }}
+          action: |-
+            Ask them to run a speed test now, and to use a cable instead of Wi-Fi.
+            The graphs show their line next to ours.
+          dashboard: https://grafana.internal/d/adgk9fc?from=now-30m
